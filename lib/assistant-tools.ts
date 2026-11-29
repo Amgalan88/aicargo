@@ -2,6 +2,7 @@
 // cargoId нь нэвтрэлтийн токеноос ирнэ — загвар өөр каргоны мэдээлэл авах боломжгүй.
 import { Prisma } from '@prisma/client'
 import type { Db } from './loyalty'
+import { receiptAdjJoin, receiptNetDeltaSum } from './receipt-net'
 import { ubDayRange } from './ub-date'
 import { answerToday, answerTop, answerWaiting, type AssistantAnswer } from './assistant'
 import { BILLING_PLANS, GRACE_DAYS, PRICE_PER_PERIOD, billingState, formatBillingDate } from './billing'
@@ -319,10 +320,11 @@ export async function runAssistantTool(db: Db, cargoId: number, name: string, in
       })
       const phones = users.length ? users.map(u => u.phone) : byPhone && digits.length === 8 ? [digits] : []
       if (!phones.length) return { found: 0 }
-      const [ships, receipts, last] = await Promise.all([
+      const [ships, receipts, last, adj] = await Promise.all([
         db.shipment.groupBy({ by: ['phone', 'status'], where: { cargoId, archived: false, phone: { in: phones } }, _count: { _all: true }, _sum: { adminPrice: true } }),
         db.handoverReceipt.groupBy({ by: ['phone'], where: { cargoId, voidedAt: null, phone: { in: phones } }, _sum: { netMnt: true, itemCount: true } }),
         db.handoverReceipt.groupBy({ by: ['phone'], where: { cargoId, voidedAt: null, phone: { in: phones } }, _max: { createdAt: true } }),
+        receiptNetDeltaSum(db, cargoId, { phones }),
       ])
       const people = phones.map(phone => {
         const u = users.find(x => x.phone === phone)
@@ -335,7 +337,7 @@ export async function runAssistantTool(db: Db, cargoId: number, name: string, in
           registered: u ? ubDate(u.createdAt) : null,
           shipments: Object.fromEntries(mine.map(s => [STATUS_MN[s.status] ?? s.status, s._count._all])),
           waiting_in_warehouse_mnt: num(mine.find(s => s.status === 'ARRIVED')?._sum.adminPrice),
-          paid_total_mnt: num(r?._sum.netMnt), picked_items_with_receipt: r?._sum.itemCount ?? 0,
+          paid_total_mnt: num(r?._sum.netMnt) + (adj.byPhone.get(phone) ?? 0), picked_items_with_receipt: r?._sum.itemCount ?? 0,
           last_pickup: l ? ubDate(l) : null,
         }
       })
@@ -388,9 +390,11 @@ export async function runAssistantTool(db: Db, cargoId: number, name: string, in
       if (typeof r === 'string') return { error: r }
       const fmt = r.days <= 62 ? 'YYYY-MM-DD' : 'YYYY-MM'
       const rows = await db.$queryRaw<{ k: string; h: number; i: number; g: number; v: number; p: number; n: number }[]>(Prisma.sql`
-        SELECT to_char("createdAt" + interval '8 hours', ${fmt}) AS k, count(*)::int AS h, coalesce(sum("itemCount"), 0)::int AS i,
-          coalesce(sum("grossMnt"), 0)::float AS g, coalesce(sum("vipDiscountMnt"), 0)::float AS v, coalesce(sum("pointsRedeemedMnt"), 0)::float AS p, coalesce(sum("netMnt"), 0)::float AS n
-        FROM "HandoverReceipt" WHERE "cargoId" = ${cargoId} AND "voidedAt" IS NULL AND "createdAt" BETWEEN ${r.start} AND ${r.end}
+        SELECT to_char(r."createdAt" + interval '8 hours', ${fmt}) AS k, count(*)::int AS h, coalesce(sum(r."itemCount"), 0)::int AS i,
+          coalesce(sum(r."grossMnt" + coalesce(adj.g, 0)), 0)::float AS g, coalesce(sum(r."vipDiscountMnt" + coalesce(adj.v, 0)), 0)::float AS v,
+          coalesce(sum(r."pointsRedeemedMnt"), 0)::float AS p, coalesce(sum(r."netMnt" + coalesce(adj.n, 0)), 0)::float AS n
+        FROM "HandoverReceipt" r ${receiptAdjJoin(cargoId)}
+        WHERE r."cargoId" = ${cargoId} AND r."voidedAt" IS NULL AND r."createdAt" BETWEEN ${r.start} AND ${r.end}
         GROUP BY 1 ORDER BY 1`)
       const sum = (f: 'h' | 'i' | 'g' | 'v' | 'p' | 'n') => Math.round(rows.reduce((a, x) => a + x[f], 0))
       return {

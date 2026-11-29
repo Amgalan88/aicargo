@@ -6,6 +6,7 @@ import {
   RedeemError, allocateReceiptNet, consumedLots, simulatePoints, toCents, fromCents, ubMonthRange,
   type AutoVip, type LedgerEntry, type LoyaltyConfig, type PointsState, type Quote, type SpendEvent,
 } from './loyalty-core'
+import { receiptNetDeltas } from './receipt-net'
 
 export type Db = PrismaClient | Prisma.TransactionClient
 
@@ -630,14 +631,18 @@ export async function paidByShipment(db: Db, cargoId: number, receiptIds: (numbe
   const ids = [...new Set(receiptIds.filter((x): x is number => typeof x === 'number'))]
   const out: Record<number, ShipmentPaid> = {}
   if (!ids.length) return out
-  const [receipts, items] = await Promise.all([
+  const [receipts, items, deltas] = await Promise.all([
     db.handoverReceipt.findMany({ where: { id: { in: ids }, cargoId, voidedAt: null }, select: { id: true, netMnt: true, vipPct: true, pointsRedeemed: true, itemCount: true } }),
     db.shipment.findMany({ where: { receiptId: { in: ids }, cargoId }, select: { id: true, receiptId: true, adminPrice: true }, orderBy: { id: 'asc' } }),
+    receiptNetDeltas(db, cargoId, ids),
   ])
   for (const r of receipts) {
     const mine = items.filter(i => i.receiptId === r.id)
-    const alloc = allocateReceiptNet(mine.map(i => ({ id: i.id, grossMnt: Number(i.adminPrice ?? 0) })), Number(r.netMnt))
-    for (const [sid, paid] of alloc) out[sid] = { receiptId: r.id, paidMnt: paid, vipPct: r.vipPct, pointsRedeemed: r.pointsRedeemed, itemCount: r.itemCount }
+    if (!mine.length) continue
+    // Олгосны дараа үнэ зассан / ачаа салгасан бол баримтын одоогийн бодит дүнгээр хуваарилна
+    const net = Math.max(0, Number(r.netMnt) + (deltas.get(r.id) ?? 0))
+    const alloc = allocateReceiptNet(mine.map(i => ({ id: i.id, grossMnt: Number(i.adminPrice ?? 0) })), net)
+    for (const [sid, paid] of alloc) out[sid] = { receiptId: r.id, paidMnt: paid, vipPct: r.vipPct, pointsRedeemed: r.pointsRedeemed, itemCount: mine.length }
   }
   return out
 }

@@ -1,6 +1,7 @@
 // Админы туслахын бэлэн асуултын хариулт — DB-ээс бодит тоо гаргана, AI ашиглахгүй (үнэгүй).
 // Бүх query cargoId-аар хязгаарлагдана; cargoId нь нэвтрэлтийн токеноос ирнэ.
 import type { Db } from './loyalty'
+import { receiptNetDeltaSum } from './receipt-net'
 import { ubDayRange } from './ub-date'
 
 export type AssistantItem = { title: string; sub: string; value: string }
@@ -44,7 +45,7 @@ const waitingWhere = (cargoId: number, before: Date) => ({
 export async function answerToday(db: Db, cargoId: number, now = new Date()): Promise<AssistantAnswer> {
   const day = ubDayRange(ubDate(now))!
   const weekAgo = new Date(now.getTime() - WAIT_DAYS * DAY)
-  const [arrived, handed, old, phoneless] = await Promise.all([
+  const [arrived, handed, old, phoneless, handedAdj] = await Promise.all([
     db.shipment.aggregate({
       where: { cargoId, arrivedAt: { gte: day.start, lte: day.end }, status: { in: ['ARRIVED', 'PICKED_UP'] } },
       _count: { _all: true }, _sum: { adminPrice: true },
@@ -55,10 +56,11 @@ export async function answerToday(db: Db, cargoId: number, now = new Date()): Pr
     }),
     db.shipment.count({ where: waitingWhere(cargoId, weekAgo) }),
     db.shipment.count({ where: { cargoId, status: 'ARRIVED', archived: false, userId: null, OR: [{ phone: null }, { phone: '' }] } }),
+    receiptNetDeltaSum(db, cargoId, { from: day.start, to: day.end }),
   ])
   const items: AssistantItem[] = [
     { title: 'Ирсэн', sub: `${arrived._count._all} ачаа`, value: tg(Number(arrived._sum.adminPrice ?? 0)) },
-    { title: 'Олгосон', sub: `${handed._count._all} хүн · ${handed._sum.itemCount ?? 0} ачаа`, value: tg(Number(handed._sum.netMnt ?? 0)) },
+    { title: 'Олгосон', sub: `${handed._count._all} хүн · ${handed._sum.itemCount ?? 0} ачаа`, value: tg(Number(handed._sum.netMnt ?? 0) + handedAdj.total) },
     { title: `${WAIT_DAYS}+ хоног аваагүй`, sub: `${old} ачаа`, value: '' },
   ]
   if (phoneless) items.push({ title: 'Утасгүй ачаа', sub: `${phoneless} ачаа агуулахад`, value: '' })
@@ -113,17 +115,20 @@ export async function answerTop(db: Db, cargoId: number, now = new Date(), days 
   ])
   if (!groups.length) return { text: `Сүүлийн ${days} хоногт олголтын баримт алга байна.` }
   const phones = groups.map(g => g.phone!)
+  // Олгосны дараах үнийн өөрчлөлт / салгалтын зөрүү
+  const adj = await receiptNetDeltaSum(db, cargoId, { from: since })
+  const paid = (g: (typeof groups)[number]) => Number(g._sum.netMnt ?? 0) + (adj.byPhone.get(g.phone!) ?? 0)
   const users = await db.user.findMany({ where: { cargoId, phone: { in: phones } }, select: { phone: true, name: true } })
   const name = new Map(users.map(u => [u.phone, u.name]))
-  const topSum = groups.reduce((s, g) => s + Number(g._sum.netMnt ?? 0), 0)
-  const total = Number(all._sum.netMnt ?? 0)
+  const topSum = groups.reduce((s, g) => s + paid(g), 0)
+  const total = Number(all._sum.netMnt ?? 0) + adj.total
   const share = total > 0 ? ` (бүх орлогын ${Math.round((topSum / total) * 100)}%)` : ''
   return {
     text: `Сүүлийн ${days} хоногт ${by === 'items' ? 'хамгийн олон ачаа авсан' : 'хамгийн их төлсөн'} ${groups.length} хэрэглэгч, нийт ${tg(topSum)}${share}:`,
     items: groups.map(g => ({
       title: name.get(g.phone!) || 'Бүртгэлгүй',
       sub: `${g.phone} · ${g._sum.itemCount ?? 0} ачаа`,
-      value: tg(Number(g._sum.netMnt ?? 0)),
+      value: tg(paid(g)),
     })),
     ...(first && first.createdAt > since ? { note: `Олголтын баримт ${md(first.createdAt)}-ээс хойш бүртгэгдэж эхэлсэн тул тэр өдрөөс хойших дүн.` } : {}),
   }

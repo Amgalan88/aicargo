@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { ubMonthRange } from './loyalty-core'
 import type { Db } from './loyalty'
+import { receiptNetDeltas } from './receipt-net'
 
 export interface DiscountTier { name: string; pct: number }
 
@@ -118,14 +119,16 @@ export async function promoReport(db: Db, cargoId: number, month: string, codeId
     ? await Promise.all([
         db.handoverReceipt.findMany({
           where: { cargoId, phone: { in: phones }, voidedAt: null, createdAt: { gte: range.start, lte: range.end } },
-          select: { phone: true, netMnt: true, createdAt: true },
+          select: { id: true, phone: true, netMnt: true, createdAt: true },
         }),
         db.user.findMany({ where: { cargoId, phone: { in: phones } }, select: { phone: true, name: true } }),
       ])
     : [[], []]
   const nameOf = new Map(users.map(u => [u.phone, u.name]))
+  // Олгосны дараа үнэ зассан / ачаа салгасан баримтыг бодит дүнгээр нь тооцно
+  const deltas = await receiptNetDeltas(db, cargoId, receipts.map(r => r.id))
   const byPhone = new Map<string, { netMnt: Prisma.Decimal; createdAt: Date }[]>()
-  for (const r of receipts) if (r.phone) byPhone.set(r.phone, [...(byPhone.get(r.phone) ?? []), r])
+  for (const r of receipts) if (r.phone) byPhone.set(r.phone, [...(byPhone.get(r.phone) ?? []), { ...r, netMnt: new Prisma.Decimal(Math.max(0, Number(r.netMnt) + (deltas.get(r.id) ?? 0))) }])
 
   return codes.map(c => {
     const lines: MemberLine[] = c.members.map(m => {
