@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import NavLogo from './components/NavLogo'
+import { OFFER } from '@/lib/signup-offer'
 import { Reveal, Stagger, StaggerItem, CountUpStat } from './components/motion'
 import {
   Globe, Package, FileSpreadsheet, Sparkles, Bell, BarChart3, Monitor, Search, Check, Gift,
@@ -194,7 +195,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
         url: 'https://www.aicargo.mn',
         description: `Карго компанид зориулсан ачаа бүртгэл, хяналтын систем — Эрээн агуулахаас олголт хүртэл, ${AI_SUPPORT_ENABLED ? 'AI туслахтай' : 'утасны мэдэгдэлтэй'}.`,
         inLanguage: 'mn',
-        offers: { '@type': 'Offer', price: '50000', priceCurrency: 'MNT', description: 'Эхний 30 хоног үнэгүй · цаашид сарын ₮50,000' },
+        offers: { '@type': 'Offer', price: OFFER.offerPrice, priceCurrency: 'MNT', description: OFFER.seo },
       },
     ],
   }
@@ -217,7 +218,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
   )
 
   const faqs = [
-    { q: 'Үнэхээр 30 хоног үнэгүй юу?', a: `Тийм, бүх боломж нээлттэй, карт шаардахгүй. Дараа нь сарын ${PRICE}-ыг QPay, SocialPay, картаар онлайнаар төлнө — 12 сараар төлбөл 3 сар бэлэг.` },
+    OFFER.faq,
     { q: 'Одоогийн Excel-ээ оруулж болох уу?', a: 'Болно. Олон зуун трак кодыг файлаас нэг дор оруулна.' },
     { q: 'Хэрэглэгчид яаж ашиглах вэ?', a: 'Таны вэб хаягаар (tanaikargo.aicargo.mn) бүртгүүлээд ачаагаа хянана. Апп татах, заавар шаардлагагүй.' },
     { q: 'Өгөгдөл минь аюулгүй юу?', a: 'Карго бүрийн өгөгдөл тусгаарлагдсан, тогтмол нөөцлөгддөг. Хүссэн үедээ Excel-ээр татаж авна.' },
@@ -276,7 +277,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
             <div className="lx-offers" ref={heroCta}>
               <Link href="/signup-cargo" className="lx-offer lx-offer-main">
                 <span className="lx-offer-ic"><Globe size={20} /></span>
-                <span className="lx-offer-txt"><b>Каргогоо үнэгүй нээх</b><small>Вэбсайт + систем · 30 хоног үнэгүй</small></span>
+                <span className="lx-offer-txt"><b>{OFFER.cta}</b><small>{OFFER.heroSmall}</small></span>
                 <ArrowRight size={18} className="lx-offer-go" />
               </Link>
               <button type="button" onClick={() => setContactOpen(true)} className="lx-offer">
@@ -319,8 +320,8 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
                 <div className="lx-step-shade" aria-hidden />
                 <span className="lx-step-n">{i + 1}</span>
                 <h3 className="lx-step-title">{step.title}</h3>
-                <Link href="/signup-cargo" className="lx-step-cta" aria-label={`${step.title} — Каргогоо үнэгүй нээх`}>
-                  Каргогоо үнэгүй нээх
+                <Link href="/signup-cargo" className="lx-step-cta" aria-label={`${step.title} — ${OFFER.cta}`}>
+                  {OFFER.cta}
                 </Link>
               </article>
             ))}
@@ -407,9 +408,9 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
                 <span className="lp-plan-tag">Үндсэн</span>
                 <h3>Каргогийн систем</h3>
                 <div className="lp-plan-price"><b>{PRICE}</b><span>/ сар</span></div>
-                <div className="lp-plan-free"><Gift size={14} />Эхний 30 хоног үнэгүй</div>
+                <div className="lp-plan-free">{!OFFER.paid && <Gift size={14} />}{OFFER.planBadge}</div>
                 <ul>{PLAN_FEATURES.map(f => <li key={f}><Check size={15} strokeWidth={3} />{f}</li>)}</ul>
-                <Link href="/signup-cargo" className="btn btn-lg">Каргогоо үнэгүй нээх <ArrowRight size={17} /></Link>
+                <Link href="/signup-cargo" className="btn btn-lg">{OFFER.cta} <ArrowRight size={17} /></Link>
               </Reveal>
 
               {featuredWh && (
@@ -480,9 +481,9 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
         <section className="lp-final-wrap">
           <Reveal y={20} className="lp-final">
             <h2>Каргогоо өнөөдөр онлайн болго</h2>
-            <p>30 хоног үнэгүй · Карт шаардлагагүй · 5 минутад бэлэн</p>
+            <p>{OFFER.finalLine}</p>
             <div className="lp-cta-row">
-              <Link href="/signup-cargo" className="btn btn-lg lp-final-btn">Каргогоо үнэгүй нээх <ArrowRight size={18} /></Link>
+              <Link href="/signup-cargo" className="btn btn-lg lp-final-btn">{OFFER.cta} <ArrowRight size={18} /></Link>
               <button type="button" onClick={() => setDemoOpen(true)} className="btn-ghost btn-lg lp-final-ghost"><Monitor size={17} />Демо үзэх</button>
             </div>
           </Reveal>
@@ -581,7 +582,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
 
       {!superPreview && (
         <div className={`lp-sticky${showSticky ? ' on' : ''}`} aria-hidden={!showSticky}>
-          <Link href="/signup-cargo" className="btn" tabIndex={showSticky ? 0 : -1}>Каргогоо үнэгүй нээх <ArrowRight size={16} /></Link>
+          <Link href="/signup-cargo" className="btn" tabIndex={showSticky ? 0 : -1}>{OFFER.cta} <ArrowRight size={16} /></Link>
           <button type="button" className="btn-ghost" onClick={() => setDemoOpen(true)} tabIndex={showSticky ? 0 : -1} aria-label="Демо үзэх"><Monitor size={17} /></button>
         </div>
       )}

@@ -8,6 +8,8 @@
 //   • хаагдсаны дараа төлбөл — хаагдсан хугацаа тооцогдохгүй; ашигласан GRACE_DAYS л хасагдана
 
 export const PRICE_PER_PERIOD = 50_000
+// Карго нээх төлбөр (нэг удаа) — эхний сарын (PERIOD_DAYS хоног) ашиглалт багтсан. Буцаагдахгүй.
+export const SIGNUP_PRICE = 770_000
 export const PERIOD_DAYS = 30
 export const GRACE_DAYS = 10
 

@@ -8,6 +8,14 @@ import { prisma } from './prisma'
 export const MULTI_CARGO_ENABLED = true
 export const MAX_OWNED_CARGOS = 5
 
+// «Одоогийн каргоны тохиргоог хуулах» үед хуулах талбарууд
+export const COPY_FIELDS = {
+  tariff: true, priceCubic: true, priceWeight: true, priceWeightUnit: true, priceWeightTiers: true,
+  ereemReceiver: true, ereemPhone: true, ereemRegion: true, ereemAddress: true, ereemTitle: true, ereemAddresses: true,
+  bankName: true, bankAccountHolder: true, bankAccountNumber: true, bankTransferNote: true,
+  contactInfo: true, arrivedLabel: true, ereemLabel: true, searchByPhone: true, notificationsEnabled: true,
+} as const
+
 export async function isLinkedOwner(userId: number, cargoId: number): Promise<boolean> {
   if (!MULTI_CARGO_ENABLED) return false
   const row = await prisma.cargoOwner.findUnique({ where: { userId_cargoId: { userId, cargoId } }, select: { id: true } })

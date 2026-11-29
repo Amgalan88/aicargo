@@ -2915,3 +2915,25 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .mc-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .mc-done { display: grid; gap: 0.6rem; justify-items: start; padding: 0.8rem 0.9rem; border-radius: var(--radius); background: color-mix(in srgb, var(--green) 10%, transparent); font-size: var(--fs-sm); line-height: 1.5; }
 .st-muted { font-size: var(--fs-xs); color: var(--muted); margin: 0; }
+/* Миний каргонууд — төлбөр хүлээж буй хүсэлт, төлбөрийн хэлбэр */
+.mc-pending { display: grid; gap: 0.6rem; }
+.mc-pay { display: grid; gap: 0.6rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.mc-pay-awaiting_approval { border-color: var(--accent); background: var(--accent-light); }
+.mc-pay-expired, .mc-pay-rejected { opacity: 0.7; }
+.mc-pay-head { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; font-size: var(--fs-sm); }
+.mc-pay-head small { color: var(--muted); }
+.mc-pay-head em { margin-left: auto; font-style: normal; font-size: var(--fs-xs); font-weight: 700; color: var(--accent); }
+.mc-bank { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 0.9rem; font-size: var(--fs-sm); }
+.mc-bank span { color: var(--muted); }
+.mc-bank b { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mc-methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.5rem; }
+.mc-method { display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; font-size: var(--fs-sm); }
+.mc-method.on { border-color: var(--accent); background: var(--accent-light); }
+.mc-method input { margin-top: 0.2rem; accent-color: var(--accent); }
+.mc-method span { display: grid; gap: 2px; }
+.mc-method small { color: var(--muted); font-size: var(--fs-xs); }
+
+/* Ачааллын эргэх дүрс (карго нээх төлбөр хүлээх) */
+.spin { animation: aicargo-spin 1s linear infinite; }
+@keyframes aicargo-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

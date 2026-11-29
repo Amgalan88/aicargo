@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { OFFER } from '@/lib/signup-offer'
 import { headers } from 'next/headers'
 import { Analytics } from '@vercel/analytics/next'
 import { Inter, Geologica } from 'next/font/google'
@@ -38,8 +39,8 @@ export const viewport: Viewport = {
 export async function generateMetadata(): Promise<Metadata> {
   let title = 'AiCargo — Карго менежментийн систем | Ачаа бүртгэл, хяналт'
   let ogTitle = 'Карго бизнесээ 5 минутад онлайн болго'
-  let ogSub = 'aicargo.mn · Эхний 30 хоног үнэгүй'
-  let description = `Карго бизнесээ 5 минутад онлайн болго — өөрийн вэб хаягтай ачаа бүртгэл, хяналтын систем. Эрээн агуулахаас олголт хүртэл, ${AI_SUPPORT_ENABLED ? 'AI туслахтай' : 'утасны мэдэгдэлтэй'}. Эхний 30 хоног үнэгүй.`
+  let ogSub = OFFER.ogSub
+  let description = `Карго бизнесээ 5 минутад онлайн болго — өөрийн вэб хаягтай ачаа бүртгэл, хяналтын систем. Эрээн агуулахаас олголт хүртэл, ${AI_SUPPORT_ENABLED ? 'AI туслахтай' : 'утасны мэдэгдэлтэй'}. ${OFFER.seo}`
   let icon = '/favicon.svg'
   let apple = '/apple-icon.png'
   let baseUrl = 'https://www.aicargo.mn'

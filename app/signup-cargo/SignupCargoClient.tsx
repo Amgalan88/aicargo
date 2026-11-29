@@ -1,11 +1,16 @@
 'use client'
-import { Sparkles, Smartphone, Bell, Gift, PartyPopper } from 'lucide-react'
+import { Sparkles, Smartphone, Bell, PartyPopper, QrCode, Loader2 } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { AI_SUPPORT_ENABLED } from '@/lib/ai-feature-flag'
 import NavLogo from '@/app/components/NavLogo'
 import PhoneVerify from '@/app/components/PhoneVerify'
 import PasswordInput from '@/app/components/PasswordInput'
+import { SIGNUP_PRICE, PRICE_PER_PERIOD, PERIOD_DAYS, BILLING_PHONE } from '@/lib/billing'
+
+const tg = (n: number) => '₮' + n.toLocaleString('en-US')
+const PAY_KEY = 'aicargo-signup-pay'
+type Pay = { id: number; secret: string; url: string }
 
 const FEATURES = [
   {
@@ -35,8 +40,12 @@ type Form = {
 }
 
 export default function SignupCargoClient() {
-  const [step, setStep] = useState<'form' | 'done'>('form')
-  const [trialDays, setTrialDays] = useState(30)
+  const [step, setStep] = useState<'form' | 'pay' | 'done'>('form')
+  const [days, setDays] = useState(PERIOD_DAYS)
+  const [agree, setAgree] = useState(false)
+  // Төлбөр хүлээж буй хүсэлт — хуудсаа хаагаад буцаж ирсэн ч үргэлжилнэ
+  const [pay, setPay] = useState<Pay | null>(null)
+  const [payState, setPayState] = useState<'waiting' | 'expired' | 'conflict'>('waiting')
   const [form, setForm] = useState<Form>({
     cargoName: '', slug: '', adminName: '', phone: '', password: '',
     aiEnabled: AI_SUPPORT_ENABLED, searchByPhone: true, notificationsEnabled: true,
@@ -82,7 +91,44 @@ export default function SignupCargoClient() {
     return () => { if (slugTimer.current) clearTimeout(slugTimer.current) }
   }, [form.slug])
 
+  // Өмнө эхлүүлсэн төлбөр байвал түүнийг үргэлжлүүлнэ
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PAY_KEY) || 'null') as Pay | null
+      if (saved?.id && saved.secret) { setPay(saved); setStep('pay') }
+    } catch {}
+  }, [])
+
+  // Төлбөр орсон эсэхийг 4 сек тутам шалгана (Byl webhook хоцорсон ч сервер өөрөө шалгана)
+  useEffect(() => {
+    if (step !== 'pay' || !pay) return
+    let stop = false
+    const tick = async () => {
+      try {
+        const r = await fetch(`/api/signup-cargo/status?id=${pay.id}&secret=${pay.secret}`)
+        if (r.status === 404) { try { localStorage.removeItem(PAY_KEY) } catch {} ; setPay(null); setStep('form'); return }
+        const d = await r.json()
+        if (stop) return
+        if (d.status === 'DONE') {
+          try { localStorage.removeItem(PAY_KEY) } catch {}
+          setDoneSlug(d.slug); setDays(d.days || PERIOD_DAYS); setStep('done'); return
+        }
+        if (d.status === 'CONFLICT') { setPayState('conflict'); return }
+        setPayState(d.expired ? 'expired' : 'waiting')
+      } catch {}
+    }
+    tick()
+    const t = setInterval(tick, 4000)
+    return () => { stop = true; clearInterval(t) }
+  }, [step, pay])
+
+  function restart() {
+    try { localStorage.removeItem(PAY_KEY) } catch {}
+    setPay(null); setPayState('waiting'); setVerificationId(null); setStep('form')
+  }
+
   const canSubmit =
+    agree &&
     form.cargoName.trim().length >= 2 &&
     slugStatus === 'ok' &&
     !!logoBase64 &&
@@ -91,22 +137,22 @@ export default function SignupCargoClient() {
     !!verificationId &&
     form.password.length >= 6
 
-  // Утас SMS-ээр баталгаажсан бол шууд карго нээнэ (и-мэйлийн код шаардахгүй)
+  // Утас баталгаажсан бол QPay нэхэмжлэх үүсгэнэ — карго төлбөр орсны дараа үүснэ
   async function verify() {
     if (!canSubmit || loading) return
     setLoading(true)
     setError('')
     try {
-      const res = await fetch('/api/signup-cargo/verify', {
+      const res = await fetch('/api/signup-cargo/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, verificationId, logoBase64 }),
+        body: JSON.stringify({ ...form, verificationId, logoBase64, agree }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error || 'Алдаа гарлаа'); return }
-      setDoneSlug(data.slug)
-      if (data.trialDays) setTrialDays(data.trialDays)
-      setStep('done')
+      const p: Pay = { id: data.id, secret: data.secret, url: data.url }
+      try { localStorage.setItem(PAY_KEY, JSON.stringify(p)) } catch {}
+      setPay(p); setPayState('waiting'); setStep('pay')
     } catch { setError('Холболтын алдаа гарлаа') }
     finally { setLoading(false) }
   }
@@ -126,7 +172,7 @@ export default function SignupCargoClient() {
           <>
             <h1 className="section-title" style={{ marginBottom: '0.3rem' }}>Шинэ карго нээх</h1>
             <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
-              Эхний 30 хоног үнэгүй, цаашид сарын ₮50,000. Хэдхэн минутад өөрийн карго хянах системтэй болно.
+              Нээх төлбөр <b style={{ color: 'var(--text)' }}>{tg(SIGNUP_PRICE)}</b> — эхний {PERIOD_DAYS} хоногийн ашиглалт багтсан, цаашид сарын {tg(PRICE_PER_PERIOD)}. QPay-ээр төлмөгц систем тань шууд бэлэн болно.
             </p>
 
             <div className="form-group">
@@ -223,16 +269,52 @@ export default function SignupCargoClient() {
               ))}
             </div>
 
+            <label style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start', fontSize: '0.82rem', lineHeight: 1.5, marginBottom: '1rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)}
+                style={{ accentColor: 'var(--accent)', width: 20, height: 20, flexShrink: 0, marginTop: 1 }} />
+              <span>Нээх төлбөр {tg(SIGNUP_PRICE)} (эхний {PERIOD_DAYS} хоногийн ашиглалт багтсан) <b>буцаагдахгүй</b>, цаашид сар бүр {tg(PRICE_PER_PERIOD)} төлөхийг зөвшөөрч байна.</span>
+            </label>
+
             {error && <p className="msg-error" style={{ marginBottom: '0.75rem' }}>{error}</p>}
 
             <button className="btn" onClick={verify} disabled={!canSubmit || loading} style={{ width: '100%' }}>
-              {loading ? 'Карго нээж байна...' : !verificationId ? 'Эхлээд утсаа баталгаажуулна уу' : 'Карго нээх'}
+              {loading ? 'Нэхэмжлэх үүсгэж байна...' : !verificationId ? 'Эхлээд утсаа баталгаажуулна уу' : !agree ? 'Төлбөрийн нөхцөлийг зөвшөөрнө үү' : `QPay-ээр төлөх — ${tg(SIGNUP_PRICE)}`}
             </button>
             <p style={{ textAlign: 'center', fontSize: '0.75rem', color: 'var(--muted)', marginTop: '0.75rem' }}>
-              Карго нээснээр{' '}
+              Төлбөр төлснөөр{' '}
               <Link href="/terms" style={{ color: 'var(--accent)' }}>Үйлчилгээний нөхцөлийг</Link> зөвшөөрсөнд тооцно
             </p>
           </>
+        )}
+
+        {step === 'pay' && pay && (
+          <div style={{ textAlign: 'center', paddingTop: '1.5rem' }}>
+            <div className="empty-state-icon" style={{ margin: '0 auto 0.9rem', width: 64, height: 64 }}><QrCode size={30} strokeWidth={2} /></div>
+            <h1 className="section-title" style={{ marginBottom: '0.4rem' }}>Төлбөрөө төлнө үү</h1>
+            <p style={{ fontSize: '1.6rem', fontWeight: 800, margin: '0.2rem 0 0.4rem' }}>{tg(SIGNUP_PRICE)}</p>
+            <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '1.2rem', lineHeight: 1.6 }}>
+              QPay эсвэл банкны апп-аараа төлнө. Төлбөр ормогц таны карго автоматаар нээгдэнэ.
+            </p>
+            {payState === 'waiting' && (
+              <>
+                <a href={pay.url} target="_blank" rel="noopener noreferrer" className="btn" style={{ textDecoration: 'none', width: '100%', justifyContent: 'center' }}>
+                  QPay-ээр төлөх
+                </a>
+                <p style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: 'var(--muted)', fontSize: '0.8rem', marginTop: '1rem' }}>
+                  <Loader2 size={14} className="spin" /> Төлбөр хүлээж байна… Энэ хуудсыг хааж болно — буцаж ороход үргэлжилнэ.
+                </p>
+              </>
+            )}
+            {payState === 'expired' && (
+              <>
+                <p className="msg-error" style={{ marginBottom: '0.9rem' }}>Төлбөрийн хугацаа дууссан. Хэрэв та төлсөн бол хэдэн минут хүлээнэ үү, бид шалгасаар байна.</p>
+                <button type="button" className="btn-ghost" onClick={restart}>Дахин эхлэх</button>
+              </>
+            )}
+            {payState === 'conflict' && (
+              <p className="msg-error">Төлбөр орсон ч таны сонгосон хаяг эсвэл утас өөр бүртгэлд давхацсан байна. Бид тантай удахгүй холбогдоно ({BILLING_PHONE}).</p>
+            )}
+          </div>
         )}
 
         {step === 'done' && (
@@ -250,7 +332,7 @@ export default function SignupCargoClient() {
               </a>
             </p>
             <p style={{ color: 'var(--muted)', fontSize: '0.8rem', marginBottom: '1.5rem', lineHeight: 1.6 }}>
-              {trialDays} хоногийн үнэгүй хугацаа эхэллээ.<br />
+              Төлбөр амжилттай — {days} хоногийн ашиглах эрх эхэллээ.<br />
               Тохиргоо хэсгээс Эрээний хаяг, тариф, банкны мэдээллээ бөглөөрэй.
             </p>
             <a href={`https://${doneSlug}.aicargo.mn/admin/settings`} className="btn" style={{ textDecoration: 'none' }}>

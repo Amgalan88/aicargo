@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og'
+import { OFFER } from '@/lib/signup-offer'
 import { NextRequest } from 'next/server'
 
 export const runtime = 'edge'
@@ -8,7 +9,7 @@ const fontPromise = fetch(new URL('./OpenSans-Bold.ttf', import.meta.url)).then(
 
 export async function GET(req: NextRequest) {
   const title = (req.nextUrl.searchParams.get('title') ?? 'Карго бизнесээ 5 минутад онлайн болго').slice(0, 60)
-  const sub = (req.nextUrl.searchParams.get('sub') ?? 'aicargo.mn · Эхний 30 хоног үнэгүй').slice(0, 80)
+  const sub = (req.nextUrl.searchParams.get('sub') ?? OFFER.ogSub).slice(0, 80)
   const fontData = await fontPromise
 
   return new ImageResponse(

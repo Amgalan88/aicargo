@@ -20,3 +20,6 @@ export function validateSlug(slug: string): string | null {
 }
 
 export const TRIAL_DAYS = 30
+
+// БУЦААХ ТОВЧ: true — карго нээхэд ₮770,000 (QPay) төлнө; false — хуучин үнэгүй (TRIAL_DAYS) бүртгэл
+export const PAID_SIGNUP = true

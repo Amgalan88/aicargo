@@ -3,10 +3,12 @@ import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { signToken, setAuthCookie } from '@/lib/auth'
 import { uploadLogo } from '@/lib/cloudinary'
-import { validateSlug, TRIAL_DAYS } from '@/lib/cargo-signup'
+import { validateSlug, TRIAL_DAYS, PAID_SIGNUP } from '@/lib/cargo-signup'
 import { consumeVerification } from '@/lib/phone-verification'
 
 export async function POST(req: NextRequest) {
+  // Төлбөртэй бүртгэл (/api/signup-cargo/start) идэвхтэй үед үнэгүй замаар карго нээгдэхгүй
+  if (PAID_SIGNUP) return NextResponse.json({ error: 'Карго нээхэд төлбөр шаардлагатай. Хуудсаа шинэчилнэ үү' }, { status: 410 })
   let body: {
     cargoName?: string; slug?: string
     adminName?: string; phone?: string; password?: string

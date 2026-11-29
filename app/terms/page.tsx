@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { OFFER } from '@/lib/signup-offer'
 import NavLogo from '@/app/components/NavLogo'
 
 export const metadata = { title: 'Үйлчилгээний нөхцөл — Aicargo' }
@@ -21,12 +22,8 @@ export default function TermsPage() {
           дэд хаяг (subdomain) дээр тусгаарлагдсан орчинд ажиллана.
         </p>
 
-        <h2 style={h2}>2. Бүртгэл ба туршилтын хугацаа</h2>
-        <p>
-          Шинэ карго бүртгүүлснээс хойш 30 хоногийн турш үйлчилгээг үнэ төлбөргүй ашиглана.
-          Туршилтын хугацаанд картын мэдээлэл шаардахгүй бөгөөд ямар нэгэн төлбөр автоматаар
-          үүсэхгүй.
-        </p>
+        <h2 style={h2}>2. {OFFER.termsTitle}</h2>
+        <p>{OFFER.terms}</p>
 
         <h2 style={h2}>3. Төлбөр</h2>
         <p>

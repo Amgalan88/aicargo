@@ -3,6 +3,7 @@ import { Bell, BellOff, Smartphone, Boxes, Sparkles, Palette } from 'lucide-reac
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import EreenAddressExtras from '@/app/components/EreenAddressExtras'
+import PurchaseRequests from './PurchaseRequests'
 import { parseExtraAddresses, type EreenAddress } from '@/lib/ereen-address'
 import { renewedUntil, daysFrom, formatBillingDate, PRICE_PER_PERIOD, PERIOD_DAYS } from '@/lib/billing'
 
@@ -183,6 +184,7 @@ export default function SuperPage() {
 
   return (
     <>
+      <PurchaseRequests />
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
         <h1 className="section-title" style={{ margin: 0 }}>Карго компаниуд ({cargos.length})</h1>

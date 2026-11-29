@@ -872,3 +872,41 @@ model CargoOwner {
   @@unique([userId, cargoId])
   @@index([cargoId])
 }
+
+// Карго нээх худалдан авалт (2026-11-29). Карго нь төлбөр орсны ДАРАА л үүснэ.
+// kind: SIGNUP — aicargo.mn-ээс шинээр (зөвхөн QPay); EXTRA — эзэмшигч өөр карго нээх (QPay эсвэл данс → super admin баталгаажуулна)
+// status: PENDING → DONE; данс: PENDING → AWAITING_APPROVAL → DONE | REJECTED; EXPIRED (төлөгдөөгүй); CONFLICT (төлсөн ч хаяг/утас давхацсан — super admin шийднэ)
+model CargoPurchase {
+  id                   Int       @id @default(autoincrement())
+  kind                 String
+  method               String
+  status               String    @default("PENDING")
+  amount               Decimal   @db.Decimal(12, 2)
+  slug                 String
+  cargoName            String
+  adminName            String?
+  phone                String?
+  passwordHash         String?
+  logoUrl              String?
+  searchByPhone        Boolean   @default(false)
+  notificationsEnabled Boolean   @default(false)
+  ownerUserId          Int?
+  fromCargoId          Int?
+  copySettings         Boolean   @default(false)
+  secret               String
+  bylInvoiceId         Int?      @unique
+  url                  String?
+  cargoId              Int?
+  expiresAt            DateTime
+  paidAt               DateTime?
+  decidedById          Int?
+  decidedByName        String?
+  note                 String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @default(now()) @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([slug])
+  @@index([phone])
+  @@index([ownerUserId])
+}
