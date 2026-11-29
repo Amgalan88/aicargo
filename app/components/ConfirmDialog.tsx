@@ -10,6 +10,9 @@ interface ConfirmDialogProps {
   cancelLabel?: string
   danger?: boolean
   loading?: boolean
+  // Гурав дахь сонголт (жш «Зөвхөн энэ ачааг») — Болих ба үндсэн товчны хооронд
+  altLabel?: string
+  onAlt?: () => void
   onConfirm: () => void
   onCancel: () => void
 }
@@ -22,6 +25,8 @@ export default function ConfirmDialog({
   cancelLabel = 'Болих',
   danger = false,
   loading = false,
+  altLabel,
+  onAlt,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -83,7 +88,7 @@ export default function ConfirmDialog({
                 {message}
               </p>
             )}
-            <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', marginTop: message ? 0 : '1rem' }}>
+            <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: message ? 0 : '1rem' }}>
               <button
                 ref={cancelRef}
                 onClick={onCancel}
@@ -93,6 +98,16 @@ export default function ConfirmDialog({
               >
                 {cancelLabel}
               </button>
+              {altLabel && onAlt && (
+                <button
+                  onClick={onAlt}
+                  disabled={loading}
+                  className="btn-ghost"
+                  style={{ padding: '0.6rem 1.2rem', fontSize: '0.85rem', border: '1px solid var(--border-strong, var(--border))', fontWeight: 700 }}
+                >
+                  {altLabel}
+                </button>
+              )}
               <button
                 onClick={onConfirm}
                 disabled={loading}
@@ -122,8 +137,10 @@ type ConfirmOptions = {
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean
+  altLabel?: string
 }
-type Pending = ConfirmOptions & { resolve: (ok: boolean) => void }
+export type Choice = 'confirm' | 'alt' | null
+type Pending = ConfirmOptions & { resolve: (r: Choice) => void }
 
 let showConfirm: ((p: Pending) => void) | null = null
 
@@ -137,6 +154,13 @@ export function confirmAsync(input: string | ConfirmOptions): Promise<boolean> {
   if (opts.danger === undefined) opts.danger = DANGER_WORDS.test(`${opts.title ?? ''} ${opts.message ?? ''}`)
   // Host суугаагүй (жш тест) үед native руу унана
   if (!showConfirm) return Promise.resolve(window.confirm([opts.title, opts.message].filter(Boolean).join('\n\n')))
+  return new Promise(resolve => showConfirm!({ ...opts, resolve: r => resolve(r === 'confirm') }))
+}
+
+// Гурван сонголттой асуулт: 'confirm' | 'alt' | null (болих)
+export function chooseAsync(opts: ConfirmOptions & { altLabel: string }): Promise<Choice> {
+  if (opts.danger === undefined) opts.danger = DANGER_WORDS.test(`${opts.title ?? ''} ${opts.message ?? ''}`)
+  if (!showConfirm) return Promise.resolve(window.confirm([opts.title, opts.message].filter(Boolean).join('\n\n')) ? 'confirm' : null)
   return new Promise(resolve => showConfirm!({ ...opts, resolve }))
 }
 
@@ -144,14 +168,14 @@ export function ConfirmHost() {
   const [pending, setPending] = useState<Pending | null>(null)
 
   useEffect(() => {
-    showConfirm = p => setPending(prev => { prev?.resolve(false); return p })
+    showConfirm = p => setPending(prev => { prev?.resolve(null); return p })
     return () => { showConfirm = null }
   }, [])
 
-  const close = useCallback((ok: boolean) => {
-    setPending(prev => { prev?.resolve(ok); return null })
+  const close = useCallback((r: Choice) => {
+    setPending(prev => { prev?.resolve(r); return null })
   }, [])
-  const onCancel = useCallback(() => close(false), [close])
+  const onCancel = useCallback(() => close(null), [close])
 
   return (
     <ConfirmDialog
@@ -161,7 +185,9 @@ export function ConfirmHost() {
       confirmLabel={pending?.confirmLabel}
       cancelLabel={pending?.cancelLabel}
       danger={pending?.danger}
-      onConfirm={() => close(true)}
+      altLabel={pending?.altLabel}
+      onAlt={() => close('alt')}
+      onConfirm={() => close('confirm')}
       onCancel={onCancel}
     />
   )

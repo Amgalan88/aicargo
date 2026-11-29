@@ -2,7 +2,7 @@
 // Олголт = нэг транзакц: ачааг түгжээд PICKED_UP болгох, баримт (HandoverReceipt), онооны дэвтэр.
 import { Prisma, PrismaClient } from '@prisma/client'
 import {
-  DAY_MS, autoVip, configFromRow, effectiveVip, manualVipPct, ownerPhoneOf, priceChangeCompensation, quoteReceipt,
+  DAY_MS, autoVip, configFromRow, effectiveVip, manualVipPct, ownerPhoneOf, priceChangeCompensation, quoteReceipt, receiptOutcome,
   RedeemError, allocateReceiptNet, consumedLots, simulatePoints, toCents, fromCents, ubMonthRange,
   type AutoVip, type LedgerEntry, type LoyaltyConfig, type PointsState, type Quote, type SpendEvent,
 } from './loyalty-core'
@@ -367,6 +367,8 @@ export async function performHandover(db: PrismaClient, args: {
 export interface RevertResult {
   shipmentIds: number[]; trackCodes: string[]; receiptId: number | null
   pointsReversed: number; pointsRefunded: number
+  // single: true — ачааг баримтаас нь салгасан (баримт хүчинтэй хэвээр, бусад ачаа нь олгогдсон хэвээр)
+  detached?: boolean; vipDiscountDeltaMnt?: number
 }
 
 // PICKED_UP → ARRIVED. Баримттай бол нэг транзакцид: баримтыг цуцлах (voidedAt), олсон оноог (EARN + ADJUST) хасах,
@@ -374,13 +376,13 @@ export interface RevertResult {
 // ачааг баримтаас салгах — дахин «Олгох»-од шинэ баримт үүснэ. Олон ачаатай баримтын нэг ачааг тусад нь буцаахгүй:
 // баримтын дүн, хөнгөлөлт, оноо бүх ачаанд хамт бодогдсон тул wholeReceipt=true үед л бүгдийг хамт буцаана.
 export async function revertHandover(db: PrismaClient, args: {
-  cargoId: number; actor: Actor; shipmentId: number; wholeReceipt?: boolean; now?: Date
+  cargoId: number; actor: Actor; shipmentId: number; wholeReceipt?: boolean; single?: boolean; now?: Date
 }): Promise<RevertResult> {
   const { cargoId, actor, shipmentId } = args
   return db.$transaction(async tx => {
     const now = args.now ?? new Date()
-    const [s] = await tx.$queryRaw<{ id: number; trackCode: string; status: string; receiptId: number | null }[]>`
-      SELECT id, "trackCode", status::text AS status, "receiptId" FROM "Shipment"
+    const [s] = await tx.$queryRaw<{ id: number; trackCode: string; status: string; receiptId: number | null; adminPrice: Prisma.Decimal | null }[]>`
+      SELECT id, "trackCode", status::text AS status, "receiptId", "adminPrice" FROM "Shipment"
       WHERE id = ${shipmentId} AND "cargoId" = ${cargoId} FOR UPDATE`
     if (!s || s.status !== 'PICKED_UP') throw new LoyaltyError('Олдсонгүй эсвэл буцаах боломжгүй', 400)
 
@@ -397,6 +399,43 @@ export async function revertHandover(db: PrismaClient, args: {
       SELECT id, "trackCode", status::text AS status FROM "Shipment"
       WHERE "receiptId" = ${receipt.id} AND "cargoId" = ${cargoId} ORDER BY id FOR UPDATE`
     const others = linked.filter(x => x.id !== s.id && x.status === 'PICKED_UP')
+
+    // Зөвхөн энэ ачааг: баримтаас салгаж Ирсэн болгоно. Баримт бусад ачаатайгаа хүчинтэй үлдэнэ.
+    // Оноо/VIP-ийг тэр ачааны үнийг баримтаас хассантай адил дахин бодож зөрүүг ADJUST мөрөөр бичнэ
+    // (олгосны дараа үнэ засахтай ижил механизм — дараа нь баримтыг бүхэлд нь цуцалбал зөв буцаагдана).
+    if (others.length && args.single && !args.wholeReceipt) {
+      let pointsDelta = 0, vipDiscountDeltaMnt = 0
+      if (!receipt.voidedAt && s.adminPrice != null) {
+        const r = await tx.handoverReceipt.findFirst({
+          where: { id: receipt.id, cargoId },
+          select: { grossMnt: true, vipEnabled: true, vipPct: true, pointsEnabled: true, earnMntPerPoint: true, pointsRedeemedMnt: true },
+        })
+        if (r && toCents(r.pointsRedeemedMnt) > 0) {
+          const prior = await tx.shipmentPriceChange.findMany({ where: { cargoId, receiptId: receipt.id }, select: { oldPrice: true, newPrice: true } })
+          const grossC = toCents(r.grossMnt) + prior.reduce((t, p) => t + toCents(p.newPrice ?? 0) - toCents(p.oldPrice ?? 0), 0) - toCents(s.adminPrice)
+          const out = receiptOutcome({ vipEnabled: r.vipEnabled, vipPct: r.vipPct, pointsEnabled: r.pointsEnabled, earnMntPerPoint: r.earnMntPerPoint, pointsRedeemedMnt: Number(r.pointsRedeemedMnt) }, fromCents(Math.max(0, grossC)))
+          if (Math.max(0, grossC) - toCents(out.vipDiscountMnt) < toCents(r.pointsRedeemedMnt)) {
+            throw new LoyaltyError(
+              `Энэ баримтаар хэрэглэгч оноо зарцуулсан бөгөөд энэ ачааг хасвал үлдэх дүн зарцуулсан онооноос бага болно. ` +
+              'Баримтыг бүхэлд нь буцаана уу.',
+              409, { code: 'RECEIPT_REDEEM', receiptId: receipt.id, trackCodes: linked.map(x => x.trackCode) },
+            )
+          }
+        }
+        const ch = await recordPriceChange(tx, {
+          cargoId, actor, now,
+          shipment: { id: s.id, trackCode: s.trackCode, status: 'PICKED_UP', adminPrice: s.adminPrice, receiptId: receipt.id },
+          newPrice: null, note: `${s.trackCode}: баримт №${receipt.id}-ээс салгаж Ирсэн болгов`,
+        })
+        if (ch) { pointsDelta = ch.pointsDelta; vipDiscountDeltaMnt = ch.vipDiscountDeltaMnt }
+      }
+      await tx.shipment.updateMany({ where: { id: s.id, cargoId, status: 'PICKED_UP' }, data: { status: 'ARRIVED', receiptId: null } })
+      return {
+        shipmentIds: [s.id], trackCodes: [s.trackCode], receiptId: receipt.id, detached: true,
+        pointsReversed: pointsDelta < 0 ? -pointsDelta : 0, pointsRefunded: 0, vipDiscountDeltaMnt,
+      }
+    }
+
     if (others.length && !args.wholeReceipt) {
       throw new LoyaltyError(
         `Энэ ачаа өөр ${others.length} ачаатай хамт нэг баримтаар (№${receipt.id}) олгогдсон тул ганцааранг нь буцаах боломжгүй. ` +
@@ -461,7 +500,7 @@ export async function revertHandover(db: PrismaClient, args: {
 // Баримт болон дэвтрийн хуучин мөрийг хэзээ ч өөрчлөхгүй. Дуудагч нь транзакц дотор, ачааг түгжсэний дараа дуудна.
 export async function recordPriceChange(tx: Prisma.TransactionClient, args: {
   cargoId: number; actor: Actor; shipment: { id: number; trackCode: string; status: string; adminPrice: Prisma.Decimal | number | null; receiptId: number | null }
-  newPrice: number | null; now?: Date
+  newPrice: number | null; now?: Date; note?: string
 }) {
   const { cargoId, actor, shipment } = args
   const now = args.now ?? new Date()
@@ -508,7 +547,7 @@ export async function recordPriceChange(tx: Prisma.TransactionClient, args: {
         cargoId, accountId: acc.id, kind: 'ADJUST', points: pointsDelta, receiptId: receipt.id, priceChangeId: change.id,
         dedupeKey: `adj:pc${change.id}`, actorId: actor.id, actorName: actor.name, createdAt: now,
         expiresAt: pointsDelta > 0 ? new Date(receipt.createdAt.getTime() + cfg.pointsExpiryDays * DAY_MS) : null,
-        note: `${shipment.trackCode}: үнэ ${oldC == null ? '—' : fromCents(oldC)} → ${newC == null ? '—' : fromCents(newC)}`,
+        note: args.note ?? `${shipment.trackCode}: үнэ ${oldC == null ? '—' : fromCents(oldC)} → ${newC == null ? '—' : fromCents(newC)}`,
       },
     })
   }

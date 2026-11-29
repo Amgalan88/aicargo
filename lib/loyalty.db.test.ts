@@ -462,6 +462,28 @@ describe('loyalty on a real local Postgres', { skip }, () => {
       assert.equal((await balance(C, p)).points.balance, 0)
     })
 
+    it('multi-shipment receipt: single=true detaches one shipment, keeps the receipt, adjusts points', async () => {
+      const p = '99180009'
+      const a = await shipment(C, p, 10000), b = await shipment(C, p, 20000), c = await shipment(C, p, 30000)
+      const rc = (await ho(C, [a.id, b.id, c.id])).receipts[0]
+      const rv = await L.revertHandover(prisma, { cargoId: C, actor: S.adminA, shipmentId: b.id, single: true, now: NOW })
+      assert.equal(rv.detached, true)
+      assert.deepEqual(rv.shipmentIds, [b.id])
+      const rows = await prisma.shipment.findMany({ where: { id: { in: [a.id, b.id, c.id] } }, orderBy: { id: 'asc' } })
+      assert.deepEqual(rows.map(x => [x.status, x.receiptId]), [['PICKED_UP', rc.id], ['ARRIVED', null], ['PICKED_UP', rc.id]])
+      assert.equal((await prisma.handoverReceipt.findUniqueOrThrow({ where: { id: rc.id } })).voidedAt, null)
+      // points now match a receipt of a + c only
+      const cfg = await L.getLoyaltyConfig(prisma, C)
+      const expected = Math.floor(40000 / cfg.earnMntPerPoint)
+      assert.equal(rv.pointsReversed, rc.pointsEarned - expected)
+      assert.equal((await balance(C, p)).points.balance, expected)
+      // reverting the rest later nets to zero and leaves the detached shipment alone
+      const rv2 = await revert(C, a.id, true)
+      assert.deepEqual(rv2.shipmentIds.sort(), [a.id, c.id].sort())
+      assert.equal((await balance(C, p)).points.balance, 0)
+      assert.equal((await prisma.shipment.findUniqueOrThrow({ where: { id: b.id } })).status, 'ARRIVED')
+    })
+
     it('reverses ADJUST rows from a price edit too; VIP spend and report exclude the voided receipt', async () => {
       const p = '99180004'
       const s = await shipment(C, p, 100000)

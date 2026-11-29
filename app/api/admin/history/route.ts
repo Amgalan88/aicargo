@@ -43,9 +43,10 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ items, total, page, pageSize: PAGE_SIZE })
 }
 
-// PATCH /api/admin/history { id, wholeReceipt? } — revert PICKED_UP → ARRIVED
+// PATCH /api/admin/history { id, wholeReceipt?, single? } — revert PICKED_UP → ARRIVED
 // Баримттай олголт бол баримт цуцлагдаж, оноо буцаагдана (lib/loyalty.revertHandover). Олон ачаатай баримтын
-// нэг ачааг тусад нь буцаахгүй — 409 RECEIPT_MULTI, wholeReceipt=true бол баримтын бүх ачааг хамт буцаана.
+// нэг ачааг тусад нь буцаахгүй — 409 RECEIPT_MULTI, wholeReceipt=true бол баримтын бүх ачааг хамт буцаана,
+// single=true бол зөвхөн энэ ачааг баримтаас салгана (баримт бусад ачаатайгаа хүчинтэй, оноо/VIP зөрүүгээр залруулагдана).
 export async function PATCH(req: NextRequest) {
   const admin = await getVerifiedUserFromRequest(req)
   if (!admin) return unauthorized()
@@ -60,7 +61,7 @@ export async function PATCH(req: NextRequest) {
   try {
     result = await revertHandover(prisma, {
       cargoId: admin.cargoId!, actor: { id: admin.userId, name: admin.name, phone: me?.phone ?? null },
-      shipmentId: id, wholeReceipt: body?.wholeReceipt === true,
+      shipmentId: id, wholeReceipt: body?.wholeReceipt === true, single: body?.single === true,
     })
   } catch (e) {
     if (e instanceof LoyaltyError) return NextResponse.json({ error: e.message, details: e.details ?? null }, { status: e.status })
@@ -73,7 +74,7 @@ export async function PATCH(req: NextRequest) {
   await logAdminAction(prisma, {
     cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name,
     action: 'shipment:revert-pickup',
-    detail: [result.trackCodes.join(', '), result.receiptId ? `баримт №${result.receiptId} цуцлав` : null, ...pts].filter(Boolean).join(' · '),
+    detail: [result.trackCodes.join(', '), result.receiptId ? (result.detached ? `баримт №${result.receiptId}-ээс салгав` : `баримт №${result.receiptId} цуцлав`) : null, ...pts].filter(Boolean).join(' · '),
   })
   return NextResponse.json({ ok: true, ...result })
 }

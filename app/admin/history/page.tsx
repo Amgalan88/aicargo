@@ -1,7 +1,7 @@
 'use client'
 import { MessageSquare, Undo2 } from 'lucide-react'
 import { Pagination, SortTh, useSort, CopyCell } from '@/app/components/ui'
-import { confirmAsync } from '@/app/components/ConfirmDialog'
+import { confirmAsync, chooseAsync } from '@/app/components/ConfirmDialog'
 import { toast } from 'sonner'
 import { useState, useEffect, useCallback } from 'react'
 import SkeletonTable from '@/app/components/SkeletonTable'
@@ -176,28 +176,40 @@ function ClassicHistory() {
   const [listLoading, setListLoading] = useState(true)
   const [listPage, setListPage] = useState(1)
 
-  // Баримттай олголт бол баримт цуцлагдаж, хөнгөлөлт/оноо буцаагдана. Олон ачаатай баримт → бүгдийг хамт буцаана
+  // Баримттай олголт бол баримт цуцлагдаж, хөнгөлөлт/оноо буцаагдана. Олон ачаатай баримт → зөвхөн энэ ачааг
+  // баримтаас салгах (баримт бусад ачаатайгаа үлдэнэ, оноо/хөнгөлөлт дахин бодогдоно) эсвэл бүгдийг хамт буцаана.
   async function revert(id: number) {
     if (!await confirmAsync({ title: 'Ирсэн төлөвт буцаах уу?', message: 'Урамшууллын баримттай олголт бол баримт цуцлагдаж, олсон оноо хасагдана, зарцуулсан оноо буцаана.' })) return
-    const send = (wholeReceipt: boolean) => fetch('/api/admin/history', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, wholeReceipt }) })
-    let res = await send(false)
+    const send = (opts: { wholeReceipt?: boolean; single?: boolean }) => fetch('/api/admin/history', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...opts }) })
+    let res = await send({})
     if (res.status === 409) {
       const d = await res.json().catch(() => ({}))
       if (d?.details?.code !== 'RECEIPT_MULTI') { toast.error(d?.error || 'Буцаах боломжгүй'); return }
       const codes: string[] = d.details.trackCodes ?? []
-      const ok = await confirmAsync({
-        title: `Баримтын ${codes.length} ачааг бүгдийг буцаах уу?`,
-        message: `${d.error}\n\n${codes.join(', ')}`,
-        confirmLabel: 'Бүгдийг буцаах', danger: true,
+      const choice = await chooseAsync({
+        title: `Баримт №${d.details.receiptId} — ${codes.length} ачаатай`,
+        message: `Энэ ачаа өөр ${codes.length - 1} ачаатай хамт нэг баримтаар олгогдсон.\n\n` +
+          '«Зөвхөн энэ ачааг» — энэ ачаа Ирсэн болж, баримт бусад ачаатайгаа хэвээр үлдэнэ. Оноо, хөнгөлөлтийг энэ ачааг хассанаар дахин бодно.\n' +
+          `«Бүгдийг буцаах» — баримт цуцлагдаж, ${codes.length} ачаа бүгд Ирсэн болно.\n\n${codes.join(', ')}`,
+        altLabel: 'Зөвхөн энэ ачааг', confirmLabel: 'Бүгдийг буцаах', danger: true,
       })
-      if (!ok) return
-      res = await send(true)
+      if (!choice) return
+      res = await send(choice === 'alt' ? { single: true } : { wholeReceipt: true })
+      if (res.status === 409 && choice === 'alt') {
+        const e = await res.json().catch(() => ({}))
+        if (e?.details?.code !== 'RECEIPT_REDEEM') { toast.error(e?.error || 'Буцаах боломжгүй'); return }
+        if (!await confirmAsync({ title: 'Баримтыг бүхэлд нь буцаах уу?', message: e.error, confirmLabel: 'Бүгдийг буцаах', danger: true })) return
+        res = await send({ wholeReceipt: true })
+      }
     }
     if (res.ok) {
       const d = await res.json().catch(() => ({}))
       const ids: number[] = Array.isArray(d?.shipmentIds) && d.shipmentIds.length ? d.shipmentIds : [id]
       setRows(prev => prev.filter(r => !ids.includes(r.id))); setTotal(t => t - ids.length)
-      toast.success(d?.receiptId ? `${ids.length} ачаа Ирсэн болов · баримт №${d.receiptId} цуцлагдлаа` : 'Ирсэн төлөвт буцаалаа')
+      const pts = d?.pointsReversed ? ` · −${d.pointsReversed} оноо` : ''
+      toast.success(d?.detached
+        ? `${d.trackCodes?.[0] ?? 'Ачаа'} Ирсэн болов · баримт №${d.receiptId}-ээс салгав${pts}`
+        : d?.receiptId ? `${ids.length} ачаа Ирсэн болов · баримт №${d.receiptId} цуцлагдлаа` : 'Ирсэн төлөвт буцаалаа')
     } else {
       const d = await res.json().catch(() => ({}))
       toast.error(d?.error || 'Буцаах боломжгүй')
