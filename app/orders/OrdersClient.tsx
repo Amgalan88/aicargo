@@ -348,7 +348,6 @@ export default function OrdersClient({
   aiEnabled,
   batchMode = false,
   linkOrders = false,
-  linkOrdersOn = false,
   batches = [],
   aiSuggestions = [],
   loyalty = null,
@@ -383,7 +382,6 @@ export default function OrdersClient({
   batchMode?: boolean
   // Линкээр захиалга авдаг карго — дээд цэсэнд "Линк захиалга"
   linkOrders?: boolean
-  linkOrdersOn?: boolean
   batches?: UserBatch[]
   aiSuggestions?: string[]
   // Карго урамшуулал (оноо / VIP) асаасан бол
@@ -460,19 +458,11 @@ export default function OrdersClient({
     window.addEventListener('pageshow', onShow)
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pageshow', onShow) }
   }, [])
-  // Линк захиалга: карго асаасан + хэрэглэгч өөрөө асаасан үед л дээд цэсэнд гарна
-  const [linkOn, setLinkOn] = useState(linkOrdersOn)
+  // Линк захиалга: карго асаасан бол бүх хэрэглэгчийн дээд цэсэнд шууд гарна
   const [tutorialsOpen, setTutorialsOpen] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
   const [phoneOpen, setPhoneOpen] = useState(false)
   const hasTutorials = withVideo(USER_TUTORIALS).length > 0
-  async function toggleLinkOrders() {
-    const on = !linkOn
-    setLinkOn(on)
-    const res = await fetch('/api/link-orders', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) }).catch(() => null)
-    if (!res?.ok) { setLinkOn(!on); toast.error('Алдаа гарлаа'); return }
-    toast.success(on ? t.linksOnToast : t.linksOffToast)
-  }
   const [activeTab, setActiveTab] = useState('ALL')
   const [viewMode, setViewMode] = useState<'list' | 'byDate'>('list')
   const [expandedDate, setExpandedDate] = useState<string | null>(null)
@@ -699,7 +689,7 @@ export default function OrdersClient({
               </svg>
             </button>
           </NavItem>
-          {linkOrders && linkOn && (
+          {linkOrders && (
             <NavItem label={t.navLinks} short={t.navLinksShort}>
               <Link href="/links" className="nav-hit" title={t.navLinks} aria-label={t.navLinks} style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -806,16 +796,6 @@ export default function OrdersClient({
                   <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.45rem', marginTop: '0.1rem' }}>
                     <AppSettingsRows t={t} />
                   </div>
-                  {linkOrders && (
-                    <div style={{
-                      borderTop: '1px solid var(--border)', paddingTop: '0.45rem', marginTop: '0.1rem',
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem',
-                    }}>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>{t.navLinks}</span>
-                      <button type="button" role="switch" aria-checked={linkOn} aria-label={t.navLinks}
-                        className={`switch${linkOn ? ' on' : ''}`} onClick={toggleLinkOrders}><span /></button>
-                    </div>
-                  )}
                 </div>
 
                 <button onClick={logout} style={{
