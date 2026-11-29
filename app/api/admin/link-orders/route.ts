@@ -114,25 +114,17 @@ export async function PATCH(req: NextRequest) {
 
   switch (body.action) {
     case 'quote': {
-      // Юанаар: ¥ × тоо × ханш → ₮ (ханш тэр үедээ захиалгад хадгалагдана, дараа солигдоход илгээсэн үнэ хөдлөхгүй)
-      if (body.priceCny !== undefined && body.priceCny !== '') {
-        const unit = parseDecimal(body.priceCny)
-        if (!unit) return NextResponse.json({ error: 'Юанийн үнэ буруу (жш 2.98)' }, { status: 400 })
-        const c = await prisma.cargo.findUnique({ where: { id: a.cargoId }, select: { linkCnyRate: true } })
-        const rate = c?.linkCnyRate != null ? Number(c.linkCnyRate) : 0
-        if (!(rate > 0)) return NextResponse.json({ error: 'Эхлээд юанийн ханшаа оруулна уу' }, { status: 400 })
-        await prisma.$transaction(rows.map(x => prisma.linkOrder.update({
-          where: { id: x.id },
-          data: { status: 'QUOTED', price: cnyToMnt(unit, x.quantity, rate), priceCny: unit, cnyRate: rate, quotedAt: now, ...(note ? { adminNote: note } : {}) },
-        })))
-        break
-      }
-      const price = Number(body.price)
-      if (!Number.isFinite(price) || price <= 0) return NextResponse.json({ error: 'Үнэ оруулна уу' }, { status: 400 })
-      await prisma.linkOrder.updateMany({
-        where: { id: { in: rows.map(x => x.id) } },
-        data: { status: 'QUOTED', price, priceCny: null, cnyRate: null, quotedAt: now, ...(note ? { adminNote: note } : {}) },
-      })
+      // Үнэ зөвхөн юанаар: ¥ × тоо × ханш → ₮. Ханш заавал (ханш тэр үедээ захиалгад хадгалагдана,
+      // дараа солигдоход илгээсэн үнэ хөдлөхгүй)
+      const c = await prisma.cargo.findUnique({ where: { id: a.cargoId }, select: { linkCnyRate: true } })
+      const rate = c?.linkCnyRate != null ? Number(c.linkCnyRate) : 0
+      if (!(rate > 0)) return NextResponse.json({ error: 'Эхлээд юанийн ханшаа тохируулна уу' }, { status: 400 })
+      const unit = parseDecimal(body.priceCny)
+      if (!unit) return NextResponse.json({ error: 'Үнийг юанаар оруулна уу (жш 2.98)' }, { status: 400 })
+      await prisma.$transaction(rows.map(x => prisma.linkOrder.update({
+        where: { id: x.id },
+        data: { status: 'QUOTED', price: cnyToMnt(unit, x.quantity, rate), priceCny: unit, cnyRate: rate, quotedAt: now, ...(note ? { adminNote: note } : {}) },
+      })))
       break
     }
     case 'paid': {
@@ -197,9 +189,9 @@ export async function PUT(req: NextRequest) {
   if (r.error) return r.error
   const { a } = r
   const body = await req.json().catch(() => ({}))
-  const empty = body.cnyRate === null || body.cnyRate === '' || Number(body.cnyRate) === 0
-  const rate = empty ? null : parseDecimal(body.cnyRate)
-  if (!empty && (!rate || rate < 50 || rate > 5000)) return NextResponse.json({ error: 'Ханш буруу байна (жш 550)' }, { status: 400 })
+  // Ханш заавал — солиж болно, арилгаж болохгүй
+  const rate = parseDecimal(body.cnyRate)
+  if (!rate || rate < 50 || rate > 5000) return NextResponse.json({ error: 'Юанийн ханш заавал, зөв утгатай байна (жш 550)' }, { status: 400 })
   const before = await prisma.cargo.findUnique({ where: { id: a.cargoId }, select: { linkCnyRate: true } })
   await prisma.cargo.update({ where: { id: a.cargoId }, data: { linkCnyRate: rate } })
   auditLater({

@@ -143,9 +143,10 @@ export default function LinkOrdersPage() {
   )
 }
 
-// Юанийн ханш: оруулбал үнийг юанаар бичиж, төгрөг болгон илгээнэ. Хоосон бол ₮-өөр оруулна
+// Юанийн ханш заавал: үнийг юанаар бичиж, төгрөг болгон илгээнэ. Ханш солиж болно, арилгахгүй.
 function RateBar({ rate, onSaved }: { rate: number | null; onSaved: () => void }) {
   const [edit, setEdit] = useState(false)
+  const open = edit || !rate
   const [val, setVal] = useState('')
   const [busy, setBusy] = useState(false)
   async function save(next: string) {
@@ -154,26 +155,24 @@ function RateBar({ rate, onSaved }: { rate: number | null; onSaved: () => void }
     const d = await res.json().catch(() => ({}))
     setBusy(false)
     if (!res.ok) { toast.error(d.error || 'Алдаа гарлаа'); return }
-    toast.success(d.cnyRate ? `Ханш ₮${d.cnyRate} — үнийг юанаар оруулна` : 'Ханш арилсан — үнийг ₮-өөр оруулна')
+    toast.success(`Ханш ₮${d.cnyRate} хадгалагдлаа`)
     setEdit(false)
     onSaved()
   }
-  if (!edit) return (
+  if (!open) return (
     <div className="lo-rate">
-      {rate
-        ? <span>Юанийн ханш <b>¥1 = ₮{rate}</b> · үнийг юанаар оруулна, хэрэглэгчид ₮-өөр харагдана</span>
-        : <span>Үнийг юанаар оруулж, автоматаар төгрөг болгох бол ханшаа оруулна уу</span>}
-      <button type="button" className="lo-text" onClick={() => { setVal(rate ? String(rate) : ''); setEdit(true) }}>{rate ? 'Ханш солих' : 'Ханш оруулах'}</button>
+      <span>Юанийн ханш <b>¥1 = ₮{rate}</b> · үнийг юанаар оруулна, хэрэглэгчид ₮-өөр харагдана</span>
+      <button type="button" className="lo-text" onClick={() => { setVal(String(rate)); setEdit(true) }}>Ханш солих</button>
     </div>
   )
   return (
-    <form className="lo-rate" onSubmit={e => { e.preventDefault(); save(val) }}>
+    <form className={`lo-rate${rate ? '' : ' lo-rate-need'}`} onSubmit={e => { e.preventDefault(); save(val) }}>
+      {!rate && <b className="lo-rate-title">Юанийн ханшаа тохируулна уу — ханшгүйгээр үнэ илгээх боломжгүй</b>}
       <span>¥1 = ₮</span>
       <input className="input lo-cny" inputMode="decimal" autoFocus placeholder="550" aria-label="Юанийн ханш" value={val}
         onChange={e => setVal(e.target.value.replace(/[^\d.,]/g, ''))} />
       <button className="btn lo-btn" disabled={busy || !parseDecimal(val)}>Хадгалах</button>
-      {rate && <button type="button" className="lo-text lo-danger" disabled={busy} onClick={() => save('')}>Ханш арилгах</button>}
-      <button type="button" className="lo-text" onClick={() => setEdit(false)}>Болих</button>
+      {rate && <button type="button" className="lo-text" onClick={() => setEdit(false)}>Болих</button>}
       <small className="lo-cny-note">Шинэ ханш зөвхөн цаашид илгээх үнэд хамаарна</small>
     </form>
   )
@@ -181,7 +180,6 @@ function RateBar({ rate, onSaved }: { rate: number | null; onSaved: () => void }
 
 function ItemRow({ it, act, rate }: { it: Item; act: (ids: number[], action: string, extra?: Record<string, unknown>) => Promise<boolean>; rate: number | null }) {
   const st = LINK_STATUS[it.status]
-  const [price, setPrice] = useState(it.price ? String(Math.round(Number(it.price))) : '')
   // Каргод ханш байвал үнийг юанаар (нэг ширхэгийн) оруулна
   const [cny, setCny] = useState(it.priceCny ? String(Number(it.priceCny)) : '')
   const unit = parseDecimal(cny)
@@ -223,10 +221,7 @@ function ItemRow({ it, act, rate }: { it: Item; act: (ids: number[], action: str
           </form>
         )}
         {(it.status === 'NEW' || (it.status === 'QUOTED' && editPrice)) && !rate && (
-          <form className="lo-inline" onSubmit={e => { e.preventDefault(); if (Number(price) > 0) run('quote', { price: Number(price) }).then(() => setEditPrice(false)) }}>
-            <input className="input" inputMode="numeric" placeholder="Барааны үнэ ₮" title="Барааны нийт үнэ — карго (тээврийн) төлбөр ачаа ирэхэд тарифаар бодогдоно" value={price} onChange={e => setPrice(e.target.value.replace(/\D/g, ''))} />
-            <button className="btn lo-btn" disabled={busy || !(Number(price) > 0)}>{it.status === 'NEW' ? 'Үнэ илгээх' : 'Хадгалах'}</button>
-          </form>
+          <span className="lo-cny-note">Дээр юанийн ханшаа тохируулсны дараа үнэ илгээнэ</span>
         )}
         {it.status === 'QUOTED' && !editPrice && (
           <>

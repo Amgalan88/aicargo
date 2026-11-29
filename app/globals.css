@@ -1110,6 +1110,8 @@ textarea.input { resize: vertical; }
 .day-nav:hover { color: var(--accent); }
 .lo-rate { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); margin: 0 0 0.9rem; }
 .lo-rate b { color: var(--text); }
+.lo-rate-need { padding: 0.75rem 0.9rem; border-radius: var(--radius); border: 1px solid var(--accent); background: var(--accent-light); color: var(--text); }
+.lo-rate-title { flex-basis: 100%; }
 .lo-rate .input, .lo-inline .input.lo-cny { width: 7rem; padding-top: 0.4rem; padding-bottom: 0.4rem; }
 .lo-conv { font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
 .lo-conv b { color: var(--text); }
