@@ -35,7 +35,9 @@ export default function PurchaseRequests() {
     const msg = act === 'approve'
       ? (i.status === 'CONFLICT'
         ? `${i.reference}: «${i.cargoName}»-г ${slugs[i.id] || i.slug}.aicargo.mn хаягаар нээх үү?`
-        : `${i.reference}: ${tg(i.amount)} дансанд орсныг шалгасан уу? Баталгаажуулмагц «${i.cargoName}» (${i.slug}.aicargo.mn) нээгдэнэ.`)
+        : i.method === 'QPAY'
+          ? `${i.reference}: QPay төлбөр системд бүртгэгдээгүй байна. ${tg(i.amount)} орсныг өөрөө шалгасан уу? Баталгаажуулмагц «${i.cargoName}» (${i.slug}.aicargo.mn) нээгдэнэ.`
+          : `${i.reference}: ${tg(i.amount)} дансанд орсныг шалгасан уу? Баталгаажуулмагц «${i.cargoName}» (${i.slug}.aicargo.mn) нээгдэнэ.`)
       : `${i.reference}: «${i.cargoName}» хүсэлтийг татгалзах уу? Хаяг чөлөөлөгдөнө.`
     if (!await confirmAsync({ title: act === 'approve' ? 'Баталгаажуулах' : 'Татгалзах', message: msg, confirmLabel: act === 'approve' ? 'Баталгаажуулах' : 'Татгалзах', danger: act === 'reject' })) return
     setBusy(i.id)
@@ -65,14 +67,14 @@ export default function PurchaseRequests() {
             {i.reference} · {i.kind === 'SIGNUP' ? 'Шинэ бүртгэл' : `Нэмэлт карго${i.fromCargo ? ` (${i.fromCargo.name})` : ''}`} · {i.method === 'BANK' ? 'Данс' : 'QPay'} · <b style={{ color: 'var(--text)' }}>{tg(i.amount)}</b>
             <br />{i.person?.name ?? '—'} · {i.person?.phone ?? '—'} · {when(i.createdAt)}{i.decidedByName ? ` · ${i.decidedByName}` : ''}{i.note ? ` · ${i.note}` : ''}
           </div>
-          {(i.status === 'AWAITING_APPROVAL' || i.status === 'CONFLICT' || (i.method === 'BANK' && i.status === 'PENDING')) && (
+          {(i.status === 'AWAITING_APPROVAL' || i.status === 'CONFLICT' || i.status === 'PENDING' || i.status === 'EXPIRED') && (
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               {i.status === 'CONFLICT' && (
                 <input className="input" style={{ maxWidth: 200, padding: '0.35rem 0.6rem' }} placeholder="шинэ хаяг" value={slugs[i.id] ?? ''}
                   onChange={e => setSlugs(s => ({ ...s, [i.id]: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))} />
               )}
-              <button type="button" className="btn btn-sm" disabled={busy === i.id} onClick={() => decide(i, 'approve')}>{i.status === 'CONFLICT' ? 'Шинэ хаягаар нээх' : 'Баталгаажуулах'}</button>
-              {i.status !== 'CONFLICT' && <button type="button" className="btn-ghost btn-sm" disabled={busy === i.id} onClick={() => decide(i, 'reject')}>Татгалзах</button>}
+              <button type="button" className="btn btn-sm" disabled={busy === i.id} onClick={() => decide(i, 'approve')}>{i.status === 'CONFLICT' ? 'Шинэ хаягаар нээх' : i.method === 'QPAY' ? 'Төлбөр орсон — нээх' : 'Баталгаажуулах'}</button>
+              {i.status !== 'CONFLICT' && <button type="button" className="btn-ghost btn-sm" disabled={busy === i.id} onClick={() => decide(i, 'reject')}>{i.method === 'QPAY' ? 'Цуцлах' : 'Татгалзах'}</button>}
             </div>
           )}
         </div>

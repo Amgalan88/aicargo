@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
 import { validateSlug } from '@/lib/cargo-signup'
-import { fulfillPurchase, slugHeld } from '@/lib/cargo-purchase'
+import { fulfillPurchase, slugHeld, refreshPurchase } from '@/lib/cargo-purchase'
 
 // Super admin: карго нээх хүсэлтүүд. Данс → «Баталгаажуулах» (карго үүснэ) / «Татгалзах».
 // Төлсөн ч хаяг давхацсан (CONFLICT) → шинэ хаягаар нээнэ.
@@ -65,8 +65,16 @@ export async function POST(req: NextRequest) {
 
   if (body.action === 'approve') {
     // Данс: шилжүүлсэн мөнгийг шалгаад баталгаажуулна. CONFLICT: шинэ хаягаар дахин оролдоно.
-    const okStatus = p.status === 'AWAITING_APPROVAL' || p.status === 'CONFLICT' || (p.method === 'BANK' && p.status === 'PENDING')
+    // QPay хүлээгдэж буй: super admin «төлбөр орсон» гэж гараар баталгаажуулж болно (эхлээд Byl-ээс шалгана)
+    const okStatus = p.status === 'AWAITING_APPROVAL' || p.status === 'CONFLICT' || p.status === 'PENDING'
     if (!okStatus) return NextResponse.json({ error: 'Энэ хүсэлтийг баталгаажуулах боломжгүй' }, { status: 409 })
+    if (p.method === 'QPAY' && p.status === 'PENDING') {
+      const fresh = await refreshPurchase(id)
+      if (fresh && fresh.status !== 'PENDING') {
+        if (fresh.status === 'DONE') return NextResponse.json({ ok: true, result: 'already' })
+        if (fresh.status === 'CONFLICT') return NextResponse.json({ error: `QPay-ээр төлөгдсөн ч нээж чадсангүй: ${fresh.note ?? ''}` }, { status: 409 })
+      }
+    }
     const newSlug = typeof body.slug === 'string' && body.slug.trim() ? body.slug.trim().toLowerCase() : null
     if (newSlug && newSlug !== p.slug) {
       const err = validateSlug(newSlug)
