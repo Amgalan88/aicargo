@@ -18,7 +18,15 @@ export async function PATCH(
   if (!cargoId) return NextResponse.json({ error: 'ID буруу' }, { status: 400 })
 
   const { name, slug, ereemReceiver, ereemPhone, ereemRegion, ereemAddress, logoUrl,
-    bankName, bankAccountHolder, bankAccountNumber, bankTransferNote, notificationsEnabled, searchByPhone, paidUntil, batchEnabled, aiEnabled, ereemTitle, ereemAddresses, brandTheme } = await req.json()
+    bankName, bankAccountHolder, bankAccountNumber, bankTransferNote, notificationsEnabled, searchByPhone, paidUntil, paidUntilWas, batchEnabled, aiEnabled, ereemTitle, ereemAddresses, brandTheme } = await req.json()
+
+  // Огноо засахад хуудас нээснээс хойш (жишээ нь QPay-ээр) сунгагдсан бол хуучин утгаар дарахгүй
+  if (paidUntil !== undefined && typeof paidUntilWas === 'string') {
+    const cur = await prisma.cargo.findUnique({ where: { id: cargoId }, select: { paidUntil: true } })
+    if ((cur?.paidUntil?.toISOString().slice(0, 10) ?? '') !== paidUntilWas) {
+      return NextResponse.json({ error: 'Хугацаа энэ хооронд өөрчлөгдсөн байна — хуудсаа шинэчилнэ үү' }, { status: 409 })
+    }
+  }
 
   // Нэмэлт Эрээний хаягууд — нэр, хүлээн авагч, хаяг заавал
   const extra = ereemAddresses !== undefined ? sanitizeExtraAddresses(ereemAddresses) : null

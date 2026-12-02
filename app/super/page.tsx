@@ -144,18 +144,23 @@ export default function SuperPage() {
   async function saveAllPaid() {
     setPaidSaving(true)
     setPaidMsg('')
-    await Promise.all(
-      Object.entries(paidDates).map(([id, date]) =>
-        fetch(`/api/super/cargo/${id}`, {
+    // Зөвхөн гараар өөрчилсөн огноог илгээнэ — бусад каргоны (энэ хооронд QPay-ээр сунгагдсан) хугацааг хуучин утгаар дарахгүй
+    const changed = cargos
+      .map(c => ({ id: c.id, was: c.paidUntil ? c.paidUntil.slice(0, 10) : '', date: paidDates[c.id] ?? '' }))
+      .filter(x => x.date !== x.was)
+    const results = await Promise.all(
+      changed.map(x =>
+        fetch(`/api/super/cargo/${x.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ paidUntil: date || null }),
-        })
+          body: JSON.stringify({ paidUntil: x.date || null, paidUntilWas: x.was }),
+        }).then(r => r.ok).catch(() => false)
       )
     )
+    const failed = results.filter(ok => !ok).length
     setPaidSaving(false)
-    setPaidMsg('✓ Хадгалагдлаа')
-    setTimeout(() => setPaidMsg(''), 2500)
+    setPaidMsg(failed ? `${failed} карго хадгалагдсангүй (энэ хооронд өөрчлөгдсөн) — шинэчилж дахин оруулна уу` : changed.length ? `✓ ${changed.length} карго хадгалагдлаа` : 'Өөрчлөлт алга')
+    setTimeout(() => setPaidMsg(''), failed ? 6000 : 2500)
     load()
   }
 
