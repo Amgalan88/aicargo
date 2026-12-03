@@ -2,7 +2,8 @@
 // сарын нийт зардал ба каргон бүрийн сарын зардал хязгаартай. Redis ажиллахгүй бол хүсэлтийг хаахгүй.
 import { Redis } from '@upstash/redis'
 
-export const DAILY_QUESTIONS = 30
+// Асуулт ~$0.0005–0.0015 тул өдрийн хязгаар өндөр; зардлыг доорх сарын $ хязгаар хамгаална
+export const DAILY_QUESTIONS = 100
 const MONTHLY_USD = Number(process.env.ASSISTANT_MONTHLY_USD) || 30
 const CARGO_MONTHLY_USD = Number(process.env.ASSISTANT_CARGO_MONTHLY_USD) || 5
 
