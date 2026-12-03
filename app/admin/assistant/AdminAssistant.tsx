@@ -117,12 +117,13 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   const restPose = (): AssistantPose => (prefsRef.current.sleep ? 'sleep' : 'idle')
   const later = (ms: number, fn: () => void) => { clearTimeout(timer.current); const my = run.current; timer.current = setTimeout(() => { if (my === run.current) fn() }, ms) }
 
-  function speak(m: Msg, first: AssistantPose = m.warn ? 'warn' : 'talk') {
+  // Карт гарвал бөмбөлөг рүү заасаар байна; анхааруулга бол «!» хэвээр
+  function speak(m: Msg, first: AssistantPose = m.warn ? 'warn' : m.plan ? 'point' : 'talk') {
     run.current++
     setMsg(m); setStep(null); setOpen(true)
     setPose(first)
     const ms = Math.min(3200, Math.max(900, m.text.length * 35))
-    later(ms, () => setPose(m.warn ? 'warn' : restPose()))
+    later(ms, () => setPose(m.warn ? 'warn' : m.plan ? 'point' : restPose()))
   }
 
   function clearImages() {
@@ -405,7 +406,8 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     setBusy(false)
     // AI дараагийн асуултад «сая олгосноо буцаа» гэх мэтийг ойлгохын тулд хийсэн үйлдлээ санана
     remember(`[Карт дээр «${ACTION_LABEL[plan.action]}» дарав]`, `${text}\nКод: ${rows.map(r => r.trackCode).join(', ')}`)
-    speak({ q: msg?.q, text, warn, actions: [{ label: 'Ойлголоо', run: () => setMsg(null) }] }, warn ? 'warn' : 'happy')
+    // Амжилттай бол гараа өргөөд үсэрнэ, бүтэлгүй бол духаа барина
+    speak({ q: msg?.q, text, warn, actions: [{ label: 'Ойлголоо', run: () => setMsg(null) }] }, warn ? 'facepalm' : 'cheer')
   }
 
   function cancelPlan() {
@@ -462,9 +464,9 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       const res = await fetch('/api/admin/assistant/speech', { method: 'POST', body: form })
       const d = await res.json().catch(() => ({}))
       setRecState('idle')
-      if (!res.ok) return speak({ text: d.error || 'Яриаг таньж чадсангүй.', warn: true })
+      if (!res.ok) return speak({ text: d.error || 'Яриаг таньж чадсангүй.', warn: true }, 'facepalm')
       const text = String(d.text ?? '').trim()
-      if (!text) return speak({ text: 'Сонсогдсонгүй. Дахин ярина уу.' })
+      if (!text) return speak({ text: 'Сонсогдсонгүй. Чихэвчний гэрэл ногоон болсны дараа ярина уу.' }, 'facepalm')
       command(text)
     } catch {
       setRecState('idle')
@@ -526,6 +528,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     if (!s || pressMode.current === 'talk') return
     const dx = e.clientX - s.px, dy = e.clientY - s.py
     if (pressMode.current !== 'drag' && Math.hypot(dx, dy) < 8) return
+    if (pressMode.current !== 'drag') { run.current++; clearTimeout(timer.current); setPose('walk') } // чирэх үед алхана
     pressMode.current = 'drag'
     s.moved = true
     clearTimeout(holdTimer.current)
@@ -545,6 +548,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     }
     if (mode !== 'drag' || !s) return
     dragged.current = true
+    setPose(restPose())
     setDrag(d => {
       if (d) savePrefs({ pos: { fx: d.x / Math.max(1, innerWidth - s.w), fy: d.y / Math.max(1, innerHeight - s.h) } })
       return null
