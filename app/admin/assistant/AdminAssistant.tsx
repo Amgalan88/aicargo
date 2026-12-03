@@ -285,7 +285,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       if (!res.ok) next = { q, text: data.error || 'Алдаа гарлаа. Дахин оролдоно уу.' }
       else {
         clearImages()
-        const note = data.remaining != null && data.remaining <= 5 ? `Өнөөдөр ${data.remaining} асуулт үлдлээ.` : undefined
+        const note = data.remaining != null && data.remaining <= 10 ? `Өнөөдөр ${data.remaining} удаа зураг илгээх эрх үлдлээ.` : undefined
         next = data.action
           ? planMsg(q, data.action, data.rows, note)
           : { q, text: `${data.labels?.length ?? 0} шошго уншлаа. Эдгээрийг юу хийх вэ?`, choose: { labels: data.labels ?? [], price: data.price ?? null }, note }

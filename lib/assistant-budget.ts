@@ -1,4 +1,4 @@
-// AI туслахын зардлын хамгаалалт (Upstash Redis): админ өдөрт DAILY_QUESTIONS асуулт,
+// AI туслахын зардлын хамгаалалт (Upstash Redis): админ өдөрт DAILY_QUESTIONS асуулт, DAILY_IMAGE_REQUESTS зураг илгээлт,
 // сарын нийт зардал ба каргон бүрийн сарын зардал хязгаартай. Redis ажиллахгүй бол хүсэлтийг хаахгүй.
 import { Redis } from '@upstash/redis'
 
@@ -32,22 +32,34 @@ export async function monthlyBudgetOk(cargoId: number, now = new Date()): Promis
   }
 }
 
-export async function reserveQuestion(userId: number, cargoId: number, now = new Date()): Promise<{ ok: true; remaining: number } | { ok: false; error: string }> {
-  if (!redis) return { ok: true, remaining: DAILY_QUESTIONS }
+// Шошгоны зураг уншуулах (нэг удаад 8 хүртэл зураг) — асуултаас тусдаа өдрийн хязгаар,
+// зураг их оруулсан ч асуулт асуух эрх хэвээр үлдэнэ. Мөнгөний хязгаар хоёуланд нь нэг.
+export const DAILY_IMAGE_REQUESTS = 100
+
+export async function reserveQuestion(userId: number, cargoId: number, now = new Date(), kind: 'question' | 'image' = 'question'): Promise<{ ok: true; remaining: number } | { ok: false; error: string }> {
+  const limit = kind === 'image' ? DAILY_IMAGE_REQUESTS : DAILY_QUESTIONS
+  if (!redis) return { ok: true, remaining: limit }
   try {
     const month = ub(now).slice(0, 7)
     const [total, cargo] = await Promise.all([redis.get<number>(`asst:usd:${month}`), redis.get<number>(`asst:usd:${cargoId}:${month}`)])
     if (Number(total ?? 0) >= MONTHLY_USD || Number(cargo ?? 0) >= CARGO_MONTHLY_USD) {
-      return { ok: false, error: 'Энэ сарын AI асуултын эрх дууслаа. Бэлэн асуултууд ажилласаар байна.' }
+      return { ok: false, error: 'Энэ сарын AI-ийн эрх дууслаа. Бэлэн асуултууд ажилласаар байна.' }
     }
-    const dayKey = `asst:q:${userId}:${ub(now).slice(0, 10)}`
+    const dayKey = `asst:${kind === 'image' ? 'img' : 'q'}:${userId}:${ub(now).slice(0, 10)}`
     const used = await redis.incr(dayKey)
     if (used === 1) await redis.expire(dayKey, 2 * 86_400)
-    if (used > DAILY_QUESTIONS) return { ok: false, error: `Өнөөдрийн ${DAILY_QUESTIONS} асуултын эрх дууслаа. Маргааш дахин асуугаарай. Бэлэн асуултууд ажилласаар байна.` }
-    return { ok: true, remaining: DAILY_QUESTIONS - used }
+    if (used > limit) {
+      return {
+        ok: false,
+        error: kind === 'image'
+          ? `Өнөөдрийн ${limit} удаа зураг илгээх эрх дууслаа. Маргааш дахин оролдоно уу — асуулт асуух эрх хэвээр.`
+          : `Өнөөдрийн ${limit} асуултын эрх дууслаа. Маргааш дахин асуугаарай. Бэлэн асуултууд ажилласаар байна.`,
+      }
+    }
+    return { ok: true, remaining: limit - used }
   } catch (e) {
     console.error('[assistant-budget] reserve', e)
-    return { ok: true, remaining: DAILY_QUESTIONS }
+    return { ok: true, remaining: limit }
   }
 }
 

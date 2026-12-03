@@ -53,7 +53,8 @@ export async function POST(req: NextRequest) {
   const client = getAnthropic()
   if (!client) return NextResponse.json({ error: 'AI одоохондоо холбогдоогүй байна' }, { status: 503 })
 
-  const slot = await reserveQuestion(admin.userId, cargoId)
+  // Зураг илгээлт — асуултаас тусдаа өдрийн хязгаар (lib/assistant-budget)
+  const slot = await reserveQuestion(admin.userId, cargoId, new Date(), 'image')
   if (!slot.ok) return NextResponse.json({ error: slot.error }, { status: 429 })
 
   // Шошгон дээрх хүлээн авагчийн утас ихэвчлэн каргоных — хэрэглэгчийн утас гэж бүү ав
