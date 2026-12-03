@@ -74,7 +74,7 @@ export async function PATCH(req: NextRequest) {
   await logAdminAction(prisma, {
     cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name,
     action: 'shipment:revert-pickup',
-    detail: [result.trackCodes.join(', '), result.receiptId ? (result.detached ? `баримт №${result.receiptId}-ээс салгав` : `баримт №${result.receiptId} цуцлав`) : null, ...pts].filter(Boolean).join(' · '),
+    detail: [result.trackCodes.join(', '), result.receiptId ? (result.detached ? `баримт №${result.receiptId}-ээс салгав` : `баримт №${result.receiptId} цуцлав`) : null, ...pts, body?.via === 'assistant' ? 'AI туслахаар' : null].filter(Boolean).join(' · '),
   })
   return NextResponse.json({ ok: true, ...result })
 }

@@ -64,7 +64,7 @@ export async function DELETE(req: NextRequest) {
     await tx.adminAuditLog.create({
       data: {
         cargoId, userId: admin.userId, userName: admin.name, action: 'shipment:registered-deleted',
-        detail: `${targets.length} ачаа · ${targets.map(t => `${t.trackCode}${(t.phone ?? t.user?.phone) ? ' · ' + (t.phone ?? t.user?.phone) : ''}`).join(', ')}`.slice(0, 1000),
+        detail: `${body.via === 'assistant' ? 'AI туслахаар · ' : ''}${targets.length} ачаа · ${targets.map(t => `${t.trackCode}${(t.phone ?? t.user?.phone) ? ' · ' + (t.phone ?? t.user?.phone) : ''}`).join(', ')}`.slice(0, 1000),
       },
     })
     return targets

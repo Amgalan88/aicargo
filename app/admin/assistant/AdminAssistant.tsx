@@ -94,6 +94,20 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     try { localStorage.setItem(storeKey, JSON.stringify(next)) } catch {}
   }, [storeKey])
 
+  // Ярианы санах ой: сүүлийн 10 асуулт-хариу (карт дээр хийсэн үйлдэл орно). Хаах, хуудас солиход арилахгүй,
+  // өдөр солигдоход (УБ) эсвэл «Шинэ яриа» дарахад шинэчлэгдэнэ. Админ бүрт тусдаа, зөвхөн энэ браузерт
+  const histKey = `aicargo-asst-hist-${userId}`
+  function remember(q: string, a: string) {
+    history.current = [...history.current, { q: q.slice(0, 500), a: a.slice(0, 1200) }].slice(-10)
+    try { localStorage.setItem(histKey, JSON.stringify({ day: todayUB(), items: history.current })) } catch {}
+  }
+  function newChat() {
+    history.current = []
+    try { localStorage.removeItem(histKey) } catch {}
+    setMenu(false)
+    speak({ text: 'Шинэ яриа эхэллээ.' })
+  }
+
   const restPose = (): AssistantPose => (prefsRef.current.sleep ? 'sleep' : 'idle')
   const later = (ms: number, fn: () => void) => { clearTimeout(timer.current); const my = run.current; timer.current = setTimeout(() => { if (my === run.current) fn() }, ms) }
 
@@ -117,7 +131,6 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
 
   function close() {
     run.current++; clearTimeout(timer.current)
-    history.current = []
     stopAudio()
     setOpen(false); setStep(null); setForceShow(false); setMenu(false)
     setPose(restPose())
@@ -215,7 +228,8 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       })
       const data = await res.json().catch(() => ({}))
       if (res.ok && data.text) {
-        history.current = [...history.current, { q: question, a: data.text }].slice(-3)
+        const codes = data.plan?.rows?.length ? `\n[Карт: ${ACTION_LABEL[data.plan.action as LabelAction]} — ${data.plan.rows.map((r: PlanRow) => r.trackCode || r.read).join(', ')}]` : ''
+        remember(question, data.text + codes)
         const note = data.remaining != null && data.remaining <= 5 ? `Өнөөдөр ${data.remaining} асуулт үлдлээ.` : undefined
         // AI төлөв солих карт бэлдсэн бол зурагтай ижил картаар баталгаажуулна
         next = data.plan?.rows?.length
@@ -249,6 +263,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     const text = rows.length
       ? `${rows.length} шошго уншлаа, ${n} нь бэлэн. Шалгаад «${ACTION_LABEL[action]}» дарна уу.`
       : 'Зурагнаас трак код олдсонгүй. Илүү ойроос, тод зураг авна уу.'
+    remember(q, `${text}${rows.length ? `\n[Карт: ${ACTION_LABEL[action]} — ${rows.map(r => r.trackCode || r.read).join(', ')}]` : ''}`)
     return { q, text, plan: rows.length ? plan : undefined, note }
   }
 
@@ -332,7 +347,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
         // Утас бүрт баримт, урамшуулал — олголтын хуудастай ижил API (нэг товч = нэг requestKey)
         const res = await fetch('/api/admin/handover', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ shipmentIds: rows.map(r => r.id), requestKey: crypto.randomUUID() }),
+          body: JSON.stringify({ shipmentIds: rows.map(r => r.id), requestKey: crypto.randomUUID(), via: 'assistant' }),
         })
         const d = await res.json().catch(() => ({}))
         if (!res.ok) { text = d.error || 'Олгож чадсангүй.'; warn = true }
@@ -346,13 +361,13 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
         const fails: string[] = []
         const reg = rows.filter(r => r.status === 'REGISTERED')
         if (reg.length) {
-          const res = await fetch('/api/admin/registered', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: reg.map(r => r.id) }) }).catch(() => null)
+          const res = await fetch('/api/admin/registered', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: reg.map(r => r.id), via: 'assistant' }) }).catch(() => null)
           const d = await res?.json().catch(() => ({}))
           if (res?.ok) done += d.count ?? 0
           else fails.push(`Бүртгүүлсэн: ${d?.error || 'алдаа'}`)
         }
         for (const r of rows.filter(x => x.status === 'EREEN_ARRIVED')) {
-          const res = await fetch('/api/admin/ereen/recent', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id }) }).catch(() => null)
+          const res = await fetch('/api/admin/ereen/recent', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, via: 'assistant' }) }).catch(() => null)
           const d = await res?.json().catch(() => ({}))
           if (res?.ok) done++
           else fails.push(`${r.trackCode}: ${d?.error || 'алдаа'}`)
@@ -366,9 +381,9 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
         for (const r of rows) {
           const req: [string, RequestInit] =
             plan.action === 'arrived' ? ['/api/admin/arrived', { method: 'POST', body: JSON.stringify({ trackCode: r.trackCode, adminPrice: rowPrice(r), ...(r.phoneEdit ? { phone: r.phoneEdit } : {}), via: 'assistant' }) }]
-            : plan.action === 'price' ? ['/api/admin/arrived', { method: 'PATCH', body: JSON.stringify({ id: r.id, adminPrice: rowPrice(r) }) }]
-            : r.status === 'PICKED_UP' ? ['/api/admin/history', { method: 'PATCH', body: JSON.stringify({ id: r.id }) }]
-            : ['/api/admin/arrived', { method: 'DELETE', body: JSON.stringify({ id: r.id }) }]
+            : plan.action === 'price' ? ['/api/admin/arrived', { method: 'PATCH', body: JSON.stringify({ id: r.id, adminPrice: rowPrice(r), via: 'assistant' }) }]
+            : r.status === 'PICKED_UP' ? ['/api/admin/history', { method: 'PATCH', body: JSON.stringify({ id: r.id, via: 'assistant' }) }]
+            : ['/api/admin/arrived', { method: 'DELETE', body: JSON.stringify({ id: r.id, via: 'assistant' }) }]
           const res = await fetch(req[0], { ...req[1], headers: { 'Content-Type': 'application/json' } }).catch(() => null)
           const d = await res?.json().catch(() => ({}))
           if (res?.ok && !d?.alreadyArrived) done++
@@ -382,7 +397,15 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       text = 'Интернэт холболтоо шалгаад дахин оролдоно уу.'; warn = true
     }
     setBusy(false)
+    // AI дараагийн асуултад «сая олгосноо буцаа» гэх мэтийг ойлгохын тулд хийсэн үйлдлээ санана
+    remember(`[Карт дээр «${ACTION_LABEL[plan.action]}» дарав]`, `${text}\nКод: ${rows.map(r => r.trackCode).join(', ')}`)
     speak({ q: msg?.q, text, warn, actions: [{ label: 'Ойлголоо', run: () => setMsg(null) }] }, warn ? 'warn' : 'happy')
+  }
+
+  function cancelPlan() {
+    const plan = msg?.plan
+    if (plan) remember(`[Карт дээр «Болих» дарав]`, `${ACTION_LABEL[plan.action]} хийгээгүй.`)
+    speak({ text: 'Болилоо. Юу ч өөрчлөгдсөнгүй.' })
   }
 
   // ── Дуу: том микрофон (дарж байгаад ярина эсвэл нэг дараад ярьж, дахин дарна) ──
@@ -506,6 +529,10 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   useEffect(() => {
     const p = readPrefs(storeKey)
     prefsRef.current = p
+    try {
+      const h = JSON.parse(localStorage.getItem(histKey) || 'null')
+      history.current = h?.day === todayUB() && Array.isArray(h.items) ? h.items.slice(-10) : []
+    } catch { history.current = [] }
     setPrefs(p)
     setReady(true)
     // Танилцуулга автоматаар гарахгүй — «⋯» → «Танилцуулга»
@@ -628,7 +655,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
                 : <button type="button" className="btn btn-sm" onClick={finishIntro}>Эхлэх</button>}
             </div>
           ) : msg?.plan ? (
-            <PlanCard plan={msg.plan} busy={busy} onChange={setPlanRows} onConfirm={() => void confirmPlan()} onCancel={() => speak({ text: 'Болилоо. Юу ч өөрчлөгдсөнгүй.' })} />
+            <PlanCard plan={msg.plan} busy={busy} onChange={setPlanRows} onConfirm={() => void confirmPlan()} onCancel={cancelPlan} />
           ) : msg?.choose ? (
             <div className="asst-acts">
               <button type="button" className="btn btn-sm" onClick={() => void choose('ereen')}>Эрээнд оруулах</button>
@@ -673,6 +700,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
               {menu && (
               <div className="asst-cmds">
                 {QUICK.map(x => <button key={x.key} type="button" className="asst-chip asst-chip-q" onClick={() => { setMenu(false); void ask(x.key) }}>{x.label}</button>)}
+                <button type="button" className="asst-chip" onClick={newChat}>Шинэ яриа</button>
                 <button type="button" className="asst-chip" onClick={sleep}>Унт</button>
                 <button type="button" className="asst-chip" onClick={hide}>Нуугд</button>
                 <button type="button" className="asst-chip" onClick={() => setQuiet(!prefs.quiet)}>{prefs.quiet ? 'Ердийн горим' : 'Чимээгүй'}</button>

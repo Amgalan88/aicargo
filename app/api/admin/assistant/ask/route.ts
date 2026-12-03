@@ -23,8 +23,9 @@ export async function POST(req: NextRequest) {
   const question = str(body.question, 500)
   if (!question) return NextResponse.json({ error: 'Асуултаа бичнэ үү' }, { status: 400 })
   const page = str(body.page, 100).startsWith('/admin') ? str(body.page, 100) : '/admin'
-  const history = (Array.isArray(body.history) ? body.history : []).slice(-3)
-    .map((h: { q?: unknown; a?: unknown }) => ({ q: str(h?.q, 500), a: str(h?.a, 1500) }))
+  // Сүүлийн 10 асуулт-хариу (карт дээр хийсэн үйлдэл орно) — «тэрийг», «сая олгосноо» гэхийг ойлгоход
+  const history = (Array.isArray(body.history) ? body.history : []).slice(-10)
+    .map((h: { q?: unknown; a?: unknown }) => ({ q: str(h?.q, 500), a: str(h?.a, 1200) }))
     .filter((h: { q: string; a: string }) => h.q && h.a)
 
   const cargo = await prisma.cargo.findUnique({

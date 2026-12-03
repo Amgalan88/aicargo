@@ -224,7 +224,7 @@ export async function PATCH(req: NextRequest) {
   if (!admin) return unauthorized()
   if (admin.role !== 'ADMIN') return forbidden()
 
-  const { id, adminPrice, adminNote, phone, trackCode } = await req.json()
+  const { id, adminPrice, adminNote, phone, trackCode, via } = await req.json()
   if (!id) return NextResponse.json({ error: 'ID шаардлагатай' }, { status: 400 })
 
   const before = await prisma.shipment.findFirst({
@@ -316,7 +316,7 @@ export async function PATCH(req: NextRequest) {
     if (changes.length) {
       auditLater({
         cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name,
-        action: 'shipment:edit', detail: `${before.trackCode}: ${changes.join(', ')}`,
+        action: 'shipment:edit', detail: `${before.trackCode}: ${changes.join(', ')}${via === 'assistant' ? ' · AI туслахаар' : ''}`,
       })
     }
   }
@@ -365,6 +365,7 @@ export async function DELETE(req: NextRequest) {
 
   const { id } = body
   if (!id) return NextResponse.json({ error: 'ID шаардлагатай' }, { status: 400 })
+  const viaAI = body.via === 'assistant' ? ' · AI туслахаар' : ''
 
   const target = await prisma.shipment.findUnique({
     where: { id: Number(id), cargoId: admin.cargoId! },
@@ -386,7 +387,7 @@ export async function DELETE(req: NextRequest) {
     })
     await logAdminAction(prisma, {
       cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name,
-      action: 'shipment:revert-arrived', detail: `${target.trackCode} (устгасан — Ирсэн бүртгэлээр үүссэн)`,
+      action: 'shipment:revert-arrived', detail: `${target.trackCode} (устгасан — Ирсэн бүртгэлээр үүссэн)${viaAI}`,
     })
     return NextResponse.json({ ok: true, deleted: true })
   }
@@ -396,7 +397,7 @@ export async function DELETE(req: NextRequest) {
   })
   await logAdminAction(prisma, {
     cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name,
-    action: 'shipment:revert-arrived', detail: target.trackCode,
+    action: 'shipment:revert-arrived', detail: target.trackCode + viaAI,
   })
   return NextResponse.json({ ok: true })
 }

@@ -142,6 +142,7 @@ export async function POST(req: NextRequest) {
         redeemed > 0 ? `оноо −${redeemed}` : null,
         earned > 0 ? `+${earned} оноо` : null,
         codes.slice(0, 5).join(', ') + (codes.length > 5 ? ` +${codes.length - 5}` : ''),
+        body.via === 'assistant' ? 'AI туслахаар' : null,
       ].filter(Boolean).join(' · '),
     }
   })

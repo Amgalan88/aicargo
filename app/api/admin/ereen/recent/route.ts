@@ -49,7 +49,7 @@ export async function DELETE(req: NextRequest) {
   if (!admin) return unauthorized()
   if (admin.role !== 'ADMIN') return forbidden()
 
-  const { id } = await req.json()
+  const { id, via } = await req.json()
   if (!id) return NextResponse.json({ error: 'ID шаардлагатай' }, { status: 400 })
 
   const shipment = await prisma.shipment.findUnique({ where: { id: Number(id) }, select: { ...DELETION_SNAPSHOT_SELECT, cargoId: true } })
@@ -65,7 +65,7 @@ export async function DELETE(req: NextRequest) {
     const r = await removeEreenShipments(tx, admin.cargoId!, [shipment], { id: admin.userId, name: admin.name }, 'ereen-single')
     if (!r.deleted && !r.reverted) throw new Error('STATE_CHANGED')
     await tx.adminAuditLog.create({
-      data: { cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name, action: 'shipment:ereen-deleted', detail: shipment.trackCode },
+      data: { cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name, action: 'shipment:ereen-deleted', detail: shipment.trackCode + (via === 'assistant' ? ' · AI туслахаар' : '') },
     })
     return true
   }).catch(e => { if (e instanceof Error && e.message === 'STATE_CHANGED') return false; throw e })
