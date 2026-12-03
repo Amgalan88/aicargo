@@ -35,6 +35,8 @@ export async function POST(req: NextRequest) {
       if (audio.size > MAX_AUDIO) return NextResponse.json({ error: 'Хэт урт байна — 1 минутаас богино ярина уу' }, { status: 400 })
       const text = await transcribe(audio)
       await recordSpend(cargoId, (seconds / 60) * STT_USD_PER_MIN)
+      // «Сонсогдсонгүй» гарвал шалтгааныг Vercel логоос харна (төхөөрөмжийн бичлэгийн төрөл, хэмжээ)
+      console.log(JSON.stringify({ assistant: 'stt', cargoId, type: audio.type, bytes: audio.size, seconds, chars: text.length }))
       return NextResponse.json({ text })
     }
 

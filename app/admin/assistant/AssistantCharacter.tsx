@@ -56,7 +56,10 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
         {/* Бие — өнгөт хүрэм, «AI» тэмдэгтэй */}
         <g filter="url(#asst-rough)" stroke={F} strokeWidth="3" strokeLinejoin="round">
           <path d="M60 100 Q60 88 72 88 L88 88 Q100 88 100 100 L102 144 Q102 154 92 154 L68 154 Q58 154 58 144 Z" fill={A} />
-          <path d="M80 92 L80 150" fill="none" strokeWidth="1.6" opacity=".35" />
+          {/* Зах, цахилгаан, халаас */}
+          <path d="M70 89 L80 101 L90 89" fill={PAPER} strokeWidth="2.4" />
+          <path d="M80 101 L80 151" fill="none" strokeWidth="1.8" opacity=".45" />
+          <path d="M64 136 Q69 139 74 136 M86 136 Q91 139 96 136" fill="none" strokeWidth="2" opacity=".55" strokeLinecap="round" />
         </g>
         <rect x="68" y="110" width="24" height="15" rx="4" fill={PAPER} />
         <text x="80" y="121.5" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="10" fill={A}>AI</text>

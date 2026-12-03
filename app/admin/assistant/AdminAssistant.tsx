@@ -4,7 +4,7 @@
 // ачааны шошгоны зургаас Эрээнд оруулах / Ирсэн болгох (админ картан дээр зөвшөөрсний дараа л хадгална).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
 import { usePathname } from 'next/navigation'
-import { ArrowRight, Camera, Keyboard, Mic, MoreHorizontal, Square, Volume2, X } from 'lucide-react'
+import { ArrowRight, Camera, Mic, MoreHorizontal, Square, Volume2, X } from 'lucide-react'
 import AssistantCharacter, { type AssistantPose } from './AssistantCharacter'
 import PlanCard, { toPlan, rowReady, rowPrice, ACTION_LABEL, type Plan, type EditRow } from './PlanCard'
 import { compressImage, micSupported, startRecording, SILENT_WAV, type AttachedImage, type Recording } from './media'
@@ -80,8 +80,6 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const cancelOnStart = useRef(false)
   const [tail, setTail] = useState<{ side: 'above' | 'below'; style: CSSProperties } | null>(null)
-  // Дүр дээр товшиход толгойн дээр гарах 3 товч (ярих · бичих · сонсох)
-  const [ring, setRing] = useState(false)
   const [recVia, setRecVia] = useState<'hold' | 'tap'>('hold')
   const imgsRef = useRef<AttachedImage[]>([])
   imgsRef.current = imgs
@@ -140,7 +138,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   function close() {
     run.current++; clearTimeout(timer.current)
     stopAudio()
-    setOpen(false); setStep(null); setForceShow(false); setMenu(false); setRing(false)
+    setOpen(false); setStep(null); setForceShow(false); setMenu(false)
     setPose(restPose())
   }
 
@@ -148,7 +146,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   function openInput() {
     savePrefs({ sleep: false, hidden: false })
     run.current++
-    setMsg(null); setStep(null); setMenu(false); setRing(false); setOpen(true)
+    setMsg(null); setStep(null); setMenu(false); setOpen(true)
     setPose('hello')
     later(1200, () => setPose(restPose()))
     if (window.matchMedia?.('(pointer: fine)').matches) setTimeout(() => inputRef.current?.focus(), 30)
@@ -553,19 +551,22 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     })
   }
 
-  // Товш: бөмбөлөг нээлттэй бол хаана; үгүй бол толгойн дээр 3 товч (ярих · бичих · сонсох).
-  // Дуу ажиллахгүй каргод шууд бичих мөр.
+  // Товш: бөмбөлөг нээлттэй бол хаана; үгүй бол бичих мөр шууд нээгдэнэ (доор нь Ярих · Сонсох)
   function onCharacter() {
     if (dragged.current) { dragged.current = false; return }
     if (recState.current === 'rec') return void stopAndSend()
     if (open && !prefsRef.current.sleep) return close()
-    if (!canMic) return openInput()
-    if (prefsRef.current.sleep) savePrefs({ sleep: false })
-    setPose(ring ? restPose() : 'hello')
-    setRing(r => !r)
+    openInput()
   }
 
-  function ringMic() {
+  // Хулгана дээр нь очиход гараа даллана (сул үед)
+  function onHover() {
+    if (open || rec !== 'idle' || prefsRef.current.sleep) return
+    setPose(p => (p === 'idle' ? 'hello' : p))
+    later(1400, () => setPose(p => (p === 'hello' ? restPose() : p)))
+  }
+
+  function micToggle() {
     if (recState.current === 'rec') return void stopAndSend()
     void startMic('tap')
   }
@@ -640,7 +641,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     const r = dock.getBoundingClientRect()
     const vw = innerWidth, vh = innerHeight
     // Зөвхөн бичих мөр — нарийн; хариу, карттай үед өргөн
-    const w = Math.min(msg || step != null ? 350 : 280, vw - 24)
+    const w = Math.min(msg || step != null ? 340 : 300, vw - 24)
     const left = clamp(r.left + r.width / 2 - w / 2, 12, vw - w - 12)
     const above = r.top + r.height / 2 > vh / 2
     const gap = 14 // сүүлд зай
@@ -690,15 +691,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
               <>
                 {msg.q && <p className="asst-q">Та: {msg.q}</p>}
                 {msg.loading ? <span className="asst-typing" aria-label="Бодож байна"><i /><i /><i /></span> : (
-                  <div className="asst-reply">
-                    <p className="asst-text">{msg.text}</p>
-                    {canMic && sayText && (
-                      <button type="button" className="asst-say" data-on={playing ? 'true' : undefined} onClick={() => void listen()}
-                        aria-label={playing ? 'Зогсоох' : 'Хариуг сонсох'} title={playing ? 'Зогсоох' : 'Сонсох'}>
-                        {playing ? <Square size={12} fill="currentColor" /> : <Volume2 size={15} />}
-                      </button>
-                    )}
-                  </div>
+                  <p className="asst-text">{msg.text}</p>
                 )}
                 {msg.items && msg.items.length > 0 && (
                   <ul className="asst-list">
@@ -759,6 +752,18 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
                 <button type="button" className="asst-more" data-on={menu ? 'true' : undefined} onClick={() => setMenu(m => !m)} aria-label="Бусад" aria-expanded={menu} title="Бэлэн асуулт, тохиргоо"><MoreHorizontal size={17} /></button>
                 <button type="submit" className="asst-send" aria-label="Илгээх"><ArrowRight size={16} /></button>
               </form>
+              {canMic && (
+                <div className="asst-tools">
+                  <button type="button" className="asst-tool" data-on={rec === 'rec' ? 'true' : undefined} disabled={rec === 'busy'} onClick={micToggle}
+                    title={rec === 'rec' ? 'Дарж илгээнэ' : 'Дараад ярь, дахин дарж илгээнэ (эсвэл намайг удаан дарж ярина)'}>
+                    {rec === 'rec' ? <><Square size={13} fill="currentColor" /><span>Илгээх</span><i className="asst-tool-dot" aria-hidden="true" /></> : rec === 'busy' ? <><Mic size={16} /><span>Сонсож байна…</span></> : <><Mic size={16} /><span>Ярих</span></>}
+                  </button>
+                  <button type="button" className="asst-tool" data-on={playing ? 'true' : undefined} onClick={() => void listen()}
+                    title={playing ? 'Зогсоох' : 'Сүүлийн хариуг уншуулах'}>
+                    {playing ? <><Square size={13} fill="currentColor" /><span>Зогсоох</span></> : <><Volume2 size={16} /><span>Сонсох</span></>}
+                  </button>
+                </div>
+              )}
               {menu && (
               <div className="asst-cmds">
                 {QUICK.map(x => <button key={x.key} type="button" className="asst-chip asst-chip-q" onClick={() => { setMenu(false); void ask(x.key) }}>{x.label}</button>)}
@@ -776,21 +781,9 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       )}
       {open && tail && <i className="asst-tail" data-side={tail.side} data-warn={msg?.warn ? 'true' : undefined} style={tail.style} aria-hidden="true" />}
       <div ref={dockRef} className="asst-dock" data-placed={dockStyle ? 'true' : undefined} data-rec={rec === 'rec' ? 'true' : undefined} style={dockStyle}>
-        {ring && !open ? (
-          <div className="asst-ring" role="toolbar" aria-label="Туслах">
-            <button type="button" className="asst-ring-btn" data-on={rec === 'rec' ? 'true' : undefined} disabled={rec === 'busy'} onClick={ringMic}
-              aria-label={rec === 'rec' ? 'Илгээх' : 'Ярих'} title={rec === 'rec' ? 'Дарж илгээнэ' : 'Ярих'}>
-              {rec === 'rec' ? <Square size={14} fill="currentColor" /> : <Mic size={18} />}
-            </button>
-            <button type="button" className="asst-ring-btn" onClick={openInput} aria-label="Бичих" title="Бичих"><Keyboard size={18} /></button>
-            <button type="button" className="asst-ring-btn" data-on={playing ? 'true' : undefined} onClick={() => void listen()}
-              aria-label={playing ? 'Зогсоох' : 'Сүүлийн хариуг сонсох'} title={playing ? 'Зогсоох' : 'Сүүлийн хариуг сонсох'}>
-              {playing ? <Square size={14} fill="currentColor" /> : <Volume2 size={18} />}
-            </button>
-            {rec === 'rec' && <span className="asst-rec-tip asst-rec-tip-ring" role="status"><i aria-hidden="true" />Сонсож байна — ■ дарж илгээнэ</span>}
-          </div>
-        ) : rec === 'rec' && <span className="asst-rec-tip" role="status"><i aria-hidden="true" />{recVia === 'tap' ? 'Сонсож байна — над дээр дарж илгээнэ' : 'Сонсож байна — тавихад илгээнэ'}</span>}
+        {rec === 'rec' && !open && <span className="asst-rec-tip" role="status"><i aria-hidden="true" />{recVia === 'tap' ? 'Сонсож байна — над дээр дарж илгээнэ' : 'Сонсож байна — тавихад илгээнэ'}</span>}
         <button type="button" className="asst-btn" onClick={onCharacter} onPointerDown={pressDown} onPointerMove={pressMove} onPointerUp={pressUp} onPointerCancel={pressUp}
+          onPointerEnter={e => { if (e.pointerType === 'mouse') onHover() }}
           onContextMenu={e => e.preventDefault()}
           aria-label={open ? 'Туслахыг хаах' : 'Туслахыг нээх'}
           title={prefs.sleep ? 'Унтаж байна, дарвал сэрнэ' : canMic ? 'Дарвал бичнэ · удаан дарж ярина · чирж зөөнө' : 'Дарвал бичнэ · чирж зөөнө'}>

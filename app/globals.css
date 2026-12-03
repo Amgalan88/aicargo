@@ -2802,38 +2802,42 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 }
 .asst-tail[data-side="below"] { border-width: 1px 0 0 1px; }
 .asst-tail[data-warn="true"] { border-color: var(--accent); }
-.asst-reply { display: flex; align-items: flex-start; gap: 8px; }
-.asst-reply .asst-text { flex: 1; min-width: 0; }
-.asst-say {
-  flex: none; width: 28px; height: 28px; margin-top: -2px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
-  background: var(--surface2); color: var(--muted);
-}
-.asst-say:hover { color: var(--accent); }
-.asst-say[data-on="true"] { background: var(--accent); color: var(--on-accent); }
 .asst-x-float { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; z-index: 1; }
 .asst-bubble:has(.asst-x-float) .asst-body { padding-right: 22px; }
-/* Зөвхөн бичих мөр: нарийн, бөөрөнхий капсул */
-.asst-bubble[data-bare="true"] { padding: 5px; gap: 6px; border-radius: 24px; }
-.asst-bubble[data-bare="true"] .asst-ask { border: 0; background: none; padding: 0 0 0 4px; border-radius: 999px; }
-.asst-bubble[data-bare="true"] .asst-ask input { padding: 7px 0; }
-.asst-bubble[data-bare="true"] .asst-send { border-radius: 50%; width: 34px; height: 34px; }
-.asst-bubble[data-bare="true"] .asst-cmds { padding: 6px 4px 2px; }
-/* Дүр дээр товшиход толгойн дээр гарах 3 товч */
-.asst-ring {
-  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px;
-  display: flex; gap: 8px; padding: 5px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg);
-  animation: asst-pop .16s ease-out;
+/* Бөмбөлгийн доторх зүйл өргөнөөс хэтрэхгүй (утсан дээр илгээх товч халиж байсан) */
+.asst-bubble > * { min-width: 0; }
+.asst-bubble[data-bare="true"] { padding: 10px; gap: 8px; }
+/* Бичих мөр — капсул */
+.asst-bubble .asst-ask { border-radius: 999px; padding: 4px 4px 4px 6px; background: var(--bg); border: 1px solid var(--border); transition: border-color .15s, box-shadow .15s; }
+.asst-bubble .asst-ask:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.asst-bubble .asst-send { border-radius: 50%; width: 34px; height: 34px; transition: transform .15s; }
+.asst-bubble .asst-send:hover { transform: scale(1.06); }
+.asst-bubble .asst-cam, .asst-bubble .asst-more { border-radius: 50%; margin-left: 0; }
+/* Бичих мөрийн доорх Ярих · Сонсох */
+.asst-tools { display: flex; gap: 8px; }
+.asst-tool {
+  flex: 1; min-width: 0; height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--surface2); color: var(--text);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; position: relative;
+  transition: background .15s, border-color .15s, color .15s, transform .12s; -webkit-tap-highlight-color: transparent;
 }
-.asst-ring-btn {
-  width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
-  background: var(--surface2); color: var(--text); -webkit-tap-highlight-color: transparent;
+.asst-tool:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.asst-tool:active:not(:disabled) { transform: scale(.97); }
+.asst-tool:disabled { opacity: .55; cursor: default; }
+.asst-tool[data-on="true"] { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+.asst-tool-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: asst-tp 1s infinite; }
+/* Дүр: ард нь зөөлөн гэрэл, хулгана дээр нь очиход бага зэрэг хөөрнө */
+.asst-btn { transition: transform .28s cubic-bezier(.3, 1.5, .5, 1); }
+.asst-btn::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 78%; aspect-ratio: 1; border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 68%);
+  transform: translateX(-50%) scale(.85); opacity: .6; transition: transform .3s, opacity .3s; pointer-events: none;
 }
-.asst-ring-btn:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-.asst-ring-btn:disabled { opacity: .4; cursor: default; }
-.asst-ring-btn[data-on="true"] { background: var(--accent); color: var(--on-accent); }
-.asst-ring-btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 1px; }
-.asst-rec-tip-ring { margin-bottom: 8px; }
+@media (hover: hover) {
+  .asst-btn:hover { transform: translateY(-5px) scale(1.04); }
+  .asst-btn:hover::after { transform: translateX(-50%) scale(1.12); opacity: 1; }
+}
+.asst-btn:active { transform: scale(.97); }
 .asst-more { width: 32px; height: 32px; flex: none; border-radius: 9px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .asst-more:hover, .asst-more[data-on="true"] { color: var(--text); background: var(--surface2); }
 .asst-cmds .asst-chip.asst-chip-q { color: var(--text); }
@@ -2870,8 +2874,9 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
   position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 154px);
   width: min(340px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow-y: auto; z-index: 91;
   display: grid; gap: 10px; padding: 12px 14px;
-  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-lg);
-  transform-origin: 85% 100%; animation: asst-pop .18s ease-out;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px;
+  box-shadow: 0 22px 50px -18px rgba(28, 25, 23, .32), 0 2px 8px rgba(28, 25, 23, .06);
+  transform-origin: 50% 100%; animation: asst-pop .18s ease-out;
 }
 .asst-bubble[data-warn="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-lg); }
 @keyframes asst-pop { from { opacity: 0; transform: scale(.94) } to { opacity: 1; transform: none } }
