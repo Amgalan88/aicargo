@@ -2780,16 +2780,38 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
   -webkit-tap-highlight-color: transparent;
 }
 .asst-btn:active { cursor: grabbing; }
-.asst-side {
-  width: 54px; height: 54px; flex: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
-  border: 2px solid var(--accent); background: var(--surface); color: var(--accent); box-shadow: var(--shadow);
-  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+.asst-btn { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Удаан дарж ярьж байх үед: дүрийн доор зөөлөн долгион, дээр нь жижиг шошго */
+.asst-dock[data-rec="true"] .asst-btn::before {
+  content: ''; position: absolute; left: 50%; bottom: 2%; width: 62%; aspect-ratio: 1; border-radius: 50%;
+  transform: translateX(-50%); background: radial-gradient(circle, var(--accent-ring) 0%, transparent 70%);
+  animation: asst-rec 1.2s ease-in-out infinite; pointer-events: none; z-index: -1;
 }
-.asst-side:hover:not(:disabled) { background: var(--surface2); }
-.asst-side:disabled { opacity: .4; cursor: default; }
-.asst-side[data-on="true"] { background: var(--accent); color: var(--on-accent); animation: asst-rec 1.2s ease-in-out infinite; }
-.asst-side:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; }
-@keyframes asst-rec { 0%, 100% { box-shadow: 0 0 0 0 var(--accent-ring) } 50% { box-shadow: 0 0 0 10px transparent } }
+@keyframes asst-rec { 0%, 100% { opacity: .45; transform: translateX(-50%) scale(.85) } 50% { opacity: 1; transform: translateX(-50%) scale(1.1) } }
+.asst-rec-tip {
+  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 4px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: var(--text); color: var(--bg); font-size: var(--fs-xs); font-weight: 600; box-shadow: var(--shadow);
+}
+.asst-rec-tip i { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; animation: asst-tp 1s infinite; }
+/* Яриан бөмбөлгийн сүүл (дүрийн толгой руу) */
+.asst-tail {
+  position: fixed; z-index: 92; width: 14px; height: 14px; pointer-events: none;
+  background: var(--surface); border: solid var(--border); border-width: 0 1px 1px 0;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.asst-tail[data-side="below"] { border-width: 1px 0 0 1px; }
+.asst-tail[data-warn="true"] { border-color: var(--accent); }
+.asst-reply { display: flex; align-items: flex-start; gap: 8px; }
+.asst-reply .asst-text { flex: 1; min-width: 0; }
+.asst-say {
+  flex: none; width: 28px; height: 28px; margin-top: -2px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: var(--surface2); color: var(--muted);
+}
+.asst-say:hover { color: var(--accent); }
+.asst-say[data-on="true"] { background: var(--accent); color: var(--on-accent); }
+.asst-x-float { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; z-index: 1; }
+.asst-bubble:has(.asst-x-float) .asst-body { padding-right: 22px; }
 .asst-bubble[data-bare="true"] { padding: 8px; gap: 8px; }
 .asst-more { width: 32px; height: 32px; flex: none; border-radius: 9px; border: 0; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .asst-more:hover, .asst-more[data-on="true"] { color: var(--text); background: var(--surface2); }
@@ -2827,7 +2849,7 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
   position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 154px);
   width: min(340px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow-y: auto; z-index: 91;
   display: grid; gap: 10px; padding: 12px 14px;
-  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg);
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-lg);
   transform-origin: 85% 100%; animation: asst-pop .18s ease-out;
 }
 .asst-bubble[data-warn="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-lg); }
@@ -2870,11 +2892,10 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 @media (max-width: 640px) {
   .asst-dock { bottom: calc(74px + env(safe-area-inset-bottom)); }
   .asst-btn { width: 74px; }
-  .asst-side { width: 46px; height: 46px; }
   .asst-bubble { bottom: calc(74px + env(safe-area-inset-bottom) + 102px); max-height: 52vh; }
   .asst-tab { bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
-@media print { .asst-dock, .asst-tab, .asst-bubble { display: none; } }
+@media print { .asst-dock, .asst-tab, .asst-bubble, .asst-tail { display: none; } }
 
 /* Дүрийн төлөв ба хөдөлгөөн (AssistantCharacter).
    Хурдны дүрэм: ганхалт svg-ийн гадна талд (GPU давхарга, дотор нь дахин зурахгүй);
@@ -2926,7 +2947,7 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .asst-av .zz:nth-child(2) { animation-delay: .8s } .asst-av .zz:nth-child(3) { animation-delay: 1.6s }
 @keyframes asst-zz { 0% { opacity: 0; transform: translate(0, 6px) } 30% { opacity: 1 } 100% { opacity: 0; transform: translate(6px, -8px) } }
 @media (prefers-reduced-motion: reduce) {
-  .asst-av, .asst-av *, .asst-bubble, .asst-typing i, .asst-side { animation: none !important; transition: none !important; }
+  .asst-av, .asst-av *, .asst-bubble, .asst-typing i, .asst-btn::before, .asst-rec-tip i { animation: none !important; transition: none !important; }
   .asst-av .zz { opacity: 1; }
 }
 

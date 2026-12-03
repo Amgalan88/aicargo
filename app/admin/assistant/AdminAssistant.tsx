@@ -4,7 +4,7 @@
 // ачааны шошгоны зургаас Эрээнд оруулах / Ирсэн болгох (админ картан дээр зөвшөөрсний дараа л хадгална).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
 import { usePathname } from 'next/navigation'
-import { ArrowRight, Camera, Mic, MoreHorizontal, Square, Volume2, X } from 'lucide-react'
+import { ArrowRight, Camera, MoreHorizontal, Square, Volume2, X } from 'lucide-react'
 import AssistantCharacter, { type AssistantPose } from './AssistantCharacter'
 import PlanCard, { toPlan, rowReady, rowPrice, ACTION_LABEL, type Plan, type EditRow } from './PlanCard'
 import { compressImage, micSupported, startRecording, SILENT_WAV, type AttachedImage, type Recording } from './media'
@@ -32,7 +32,8 @@ const QUICK: { key: QuickKey; label: string }[] = [
 const UNKNOWN = 'Одоохондоо доорх асуултуудад хариулна. Чөлөөт асуултад хариулах боломж удахгүй нэмэгдэнэ.'
 const MAX_IMAGES = 8
 const MAX_REC_MS = 45_000
-const HOLD_MS = 450
+const HOLD_MS = 450   // дүрийг ингэж удаан барьвал ярих горим
+const MIN_REC_MS = 600 // үүнээс богино бичлэг илгээхгүй
 
 function readPrefs(key: string): Prefs {
   try { return JSON.parse(localStorage.getItem(key) || '{}') ?? {} } catch { return {} }
@@ -75,6 +76,10 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   const ttsCache = useRef(new Map<string, string>())
   const dragStart = useRef<{ px: number; py: number; left: number; top: number; w: number; h: number; moved: boolean } | null>(null)
   const dragged = useRef(false)
+  const pressMode = useRef<'none' | 'drag' | 'talk'>('none')
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const cancelOnStart = useRef(false)
+  const [tail, setTail] = useState<{ side: 'above' | 'below'; style: CSSProperties } | null>(null)
   const imgsRef = useRef<AttachedImage[]>([])
   imgsRef.current = imgs
   const vision = ai && labs
@@ -84,7 +89,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     { title: 'Сайн байна уу! Би танай каргоны AI туслах.', lines: [isOwner ? `${cargoName ? cargoName + ' — ' : ''}таны болон ажилтнуудын админы ажлыг хөнгөвчлөхөөр ирлээ.` : 'Таны өдөр тутмын ажлыг хөнгөвчлөхөөр ирлээ.'] },
     { title: 'Би юу чадах вэ', lines: ['Өнөөдөр хэдэн ачаа ирж, олгосныг хэлнэ', 'Удаан аваагүй ачаа, хамгийн их төлсөн хэрэглэгчдийг гаргана', 'Хуудас бүрийг яаж ашиглахыг тайлбарлана', 'Бүртгэлийн алдааг анхааруулна', ...(vision ? ['Ачааг Эрээнд оруулах, Ирсэн болгох, олгох, үнэ засах, устгах, буцаах — таны зөвшөөрлөөр'] : []), ...(ai ? ['Бусад асуултад ч хариулна, латинаар бичсэн ч ойлгоно'] : [])] },
     { title: 'Миний дүрэм', lines: ['Зөвхөн танай каргоны мэдээллийг харна', 'Таны зөвшөөрөлгүйгээр юуг ч өөрчлөхгүй', 'Мэдэхгүй зүйлээ мэдэхгүй гэнэ'] },
-    { title: 'Надтай ингэж харилцана', lines: ['Над дээр дарж асуултаа сонгоно', ...(canMic ? ['Микрофон дээр дараад ярина, «Сонсох» дарвал хариугаа уншина'] : []), 'Намайг чирээд дэлгэцийн хүссэн газраа тавина', '«Унт» гэвэл унтана, дарвал сэрнэ', '«Нуугд» гэвэл буланд жижиг товч үлдэнэ', ...(isOwner ? ['Тохиргоо → «AI туслах»-аас бүх админд унтрааж болно'] : [])] },
+    { title: 'Надтай ингэж харилцана', lines: ['Над дээр дарвал асуух мөр нээгдэнэ', ...(canMic ? ['Намайг удаан дарж байхдаа ярина, тавихад илгээнэ', 'Хариуны 🔊 дээр дарвал уншиж өгнө'] : []), 'Намайг чирээд дэлгэцийн хүссэн газраа тавина', '«Унт» гэвэл унтана, дарвал сэрнэ', '«Нуугд» гэвэл буланд жижиг товч үлдэнэ', ...(isOwner ? ['Тохиргоо → «AI туслах»-аас бүх админд унтрааж болно'] : [])] },
   ]
 
   const savePrefs = useCallback((patch: Prefs) => {
@@ -408,18 +413,24 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     speak({ text: 'Болилоо. Юу ч өөрчлөгдсөнгүй.' })
   }
 
-  // ── Дуу: том микрофон (дарж байгаад ярина эсвэл нэг дараад ярьж, дахин дарна) ──
+  // ── Дуу: дүрийг удаан дарж байхдаа ярина, тавихад илгээнэ ──
   function setRecState(s: 'idle' | 'rec' | 'busy') { recState.current = s; setRec(s) }
 
-  async function micDown(e: RPointerEvent) {
-    e.preventDefault()
-    if (recState.current === 'rec') return void stopAndSend()
-    if (recState.current === 'busy') return
+  async function startMic() {
+    if (recState.current !== 'idle') return
     stopAudio()
+    cancelOnStart.current = false
     pressAt.current = Date.now()
     try {
       setRecState('busy')
-      recRef.current = await startRecording()
+      const r = await startRecording()
+      // Анх удаа микрофоны зөвшөөрөл асуух хооронд гараа тавьсан — бичихгүй, яаж ярихыг хэлнэ
+      if (cancelOnStart.current) {
+        r.cancel(); setRecState('idle')
+        speak({ text: 'Намайг удаан дарж байхдаа ярина уу — тавихад илгээнэ.' })
+        return
+      }
+      recRef.current = r
       setRecState('rec')
       savePrefs({ sleep: false })
       run.current++; clearTimeout(timer.current)
@@ -432,16 +443,14 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     }
   }
 
-  function micUp() {
-    if (recState.current === 'rec' && Date.now() - pressAt.current > HOLD_MS) void stopAndSend()
-  }
-
   async function stopAndSend() {
     const r = recRef.current
     if (!r || recState.current !== 'rec') return
     clearTimeout(recTimer.current)
-    setRecState('busy')
     recRef.current = null
+    // Санамсаргүй богино даралт — илгээхгүй
+    if (Date.now() - pressAt.current < MIN_REC_MS) { r.cancel(); setRecState('idle'); setPose(restPose()); return }
+    setRecState('busy')
     setPose('think')
     try {
       const { file, seconds } = await r.stop()
@@ -492,26 +501,45 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     }
   }
 
-  // ── Чирэх: дүрийг дэлгэцийн хаана ч тавина (байрлалыг админ бүрт хадгална) ──
-  function dragDown(e: RPointerEvent<HTMLButtonElement>) {
+  // ── Дүр дээрх хүрэлт: товш → бичих мөр, хөдөлгөвөл → чирнэ (байрлал хадгалагдана),
+  //    хөдөлгөлгүй удаан барь → ярина (тавихад илгээнэ) ──
+  function pressDown(e: RPointerEvent<HTMLButtonElement>) {
     const dock = dockRef.current
     if (!dock || e.button !== 0) return
     const r = dock.getBoundingClientRect()
     dragStart.current = { px: e.clientX, py: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height, moved: false }
+    pressMode.current = 'none'
     e.currentTarget.setPointerCapture(e.pointerId)
+    clearTimeout(holdTimer.current)
+    if (canMic) holdTimer.current = setTimeout(() => {
+      if (pressMode.current !== 'none') return
+      pressMode.current = 'talk'
+      void startMic()
+    }, HOLD_MS)
   }
-  function dragMove(e: RPointerEvent<HTMLButtonElement>) {
+  function pressMove(e: RPointerEvent<HTMLButtonElement>) {
     const s = dragStart.current
-    if (!s) return
+    if (!s || pressMode.current === 'talk') return
     const dx = e.clientX - s.px, dy = e.clientY - s.py
-    if (!s.moved && Math.hypot(dx, dy) < 8) return
+    if (pressMode.current !== 'drag' && Math.hypot(dx, dy) < 8) return
+    pressMode.current = 'drag'
     s.moved = true
+    clearTimeout(holdTimer.current)
     setDrag({ x: clamp(s.left + dx, 4, innerWidth - s.w - 4), y: clamp(s.top + dy, 4, innerHeight - s.h - 4) })
   }
-  function dragUp() {
+  function pressUp() {
+    clearTimeout(holdTimer.current)
     const s = dragStart.current
     dragStart.current = null
-    if (!s?.moved) return
+    const mode = pressMode.current
+    pressMode.current = 'none'
+    if (mode === 'talk') {
+      dragged.current = true // дараах click-ийг (бичих мөр нээх) алгасна
+      if (recState.current === 'rec') void stopAndSend()
+      else cancelOnStart.current = true
+      return
+    }
+    if (mode !== 'drag' || !s) return
     dragged.current = true
     setDrag(d => {
       if (d) savePrefs({ pos: { fx: d.x / Math.max(1, innerWidth - s.w), fy: d.y / Math.max(1, innerHeight - s.h) } })
@@ -597,9 +625,15 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     const w = Math.min(360, vw - 24)
     const left = clamp(r.left + r.width / 2 - w / 2, 12, vw - w - 12)
     const above = r.top + r.height / 2 > vh / 2
+    const gap = 14 // сүүлд зай
     setBubbleStyle(above
-      ? { left, right: 'auto', width: w, top: 'auto', bottom: vh - r.top + 8, maxHeight: Math.min(560, r.top - 20) }
-      : { left, right: 'auto', width: w, bottom: 'auto', top: r.bottom + 8, maxHeight: Math.min(560, vh - r.bottom - 20) })
+      ? { left, right: 'auto', width: w, top: 'auto', bottom: vh - r.top + gap, maxHeight: Math.min(560, r.top - 24) }
+      : { left, right: 'auto', width: w, bottom: 'auto', top: r.bottom + gap, maxHeight: Math.min(560, vh - r.bottom - 24) })
+    // Яриан бөмбөлгийн сүүл — дүрийн толгой руу заана (бөмбөлгийн хүрээнээс гарахгүй)
+    const tx = clamp(r.left + r.width / 2, left + 22, left + w - 22)
+    setTail(above
+      ? { side: 'above', style: { left: tx, top: r.top - gap - 1 } }
+      : { side: 'below', style: { left: tx, top: r.bottom + gap + 1 } })
   }, [open, drag, prefs.pos, msg, step, imgs.length])
 
   if (!ready) return null
@@ -620,13 +654,13 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
         <div className="asst-bubble" style={bubbleStyle} data-bare={!introStep && !msg ? 'true' : undefined} data-warn={msg?.warn ? 'true' : undefined} role="dialog" aria-label="Туслах"
           onKeyDown={e => { if (e.key === 'Escape') close() }}
           onDragOver={e => { if (vision) e.preventDefault() }} onDrop={e => { if (!vision) return; e.preventDefault(); void addFiles(e.dataTransfer.files) }}>
-          {(introStep || msg) && (
+          {introStep ? (
           <div className="asst-head">
             <b>Туслах</b>
-            {step != null && <span className="asst-steps" aria-label={`${step + 1}/${intro.length}`}>{intro.map((_, k) => <i key={k} className={k === step ? 'on' : ''} />)}</span>}
+            <span className="asst-steps" aria-label={`${step! + 1}/${intro.length}`}>{intro.map((_, k) => <i key={k} className={k === step ? 'on' : ''} />)}</span>
             <button type="button" className="asst-x" onClick={close} aria-label="Хаах"><X size={16} /></button>
           </div>
-          )}
+          ) : msg && <button type="button" className="asst-x asst-x-float" onClick={close} aria-label="Хаах"><X size={15} /></button>}
 
           {(introStep || msg) && <div className="asst-body" aria-live="polite">
             {introStep ? (
@@ -637,7 +671,17 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
             ) : msg ? (
               <>
                 {msg.q && <p className="asst-q">Та: {msg.q}</p>}
-                {msg.loading ? <span className="asst-typing" aria-label="Бодож байна"><i /><i /><i /></span> : <p className="asst-text">{msg.text}</p>}
+                {msg.loading ? <span className="asst-typing" aria-label="Бодож байна"><i /><i /><i /></span> : (
+                  <div className="asst-reply">
+                    <p className="asst-text">{msg.text}</p>
+                    {canMic && sayText && (
+                      <button type="button" className="asst-say" data-on={playing ? 'true' : undefined} onClick={() => void listen()}
+                        aria-label={playing ? 'Зогсоох' : 'Хариуг сонсох'} title={playing ? 'Зогсоох' : 'Сонсох'}>
+                        {playing ? <Square size={12} fill="currentColor" /> : <Volume2 size={15} />}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {msg.items && msg.items.length > 0 && (
                   <ul className="asst-list">
                     {msg.items.map((it, i) => <li key={i}><b>{it.title}</b>{it.value && <span>{it.value}</span>}<small>{it.sub}</small></li>)}
@@ -712,24 +756,15 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
           )}
         </div>
       )}
-      <div ref={dockRef} className="asst-dock" data-placed={dockStyle ? 'true' : undefined} style={dockStyle}>
-        {canMic && (
-          <button type="button" className="asst-side asst-mic" data-on={rec === 'rec' ? 'true' : undefined} disabled={rec === 'busy'}
-            onPointerDown={e => void micDown(e)} onPointerUp={micUp} onContextMenu={e => e.preventDefault()}
-            aria-label={rec === 'rec' ? 'Ярьж дууслаа' : 'Дарж ярих'} title={rec === 'rec' ? 'Дахин дарвал илгээнэ' : 'Дарж байгаад ярина (эсвэл нэг дараад ярьж, дахин дарна)'}>
-            {rec === 'rec' ? <Square size={20} fill="currentColor" /> : <Mic size={24} />}
-          </button>
-        )}
-        <button type="button" className="asst-btn" onClick={onCharacter} onPointerDown={dragDown} onPointerMove={dragMove} onPointerUp={dragUp} onPointerCancel={dragUp}
-          aria-label={open ? 'Туслахыг хаах' : 'Туслахыг нээх'} title={prefs.sleep ? 'Унтаж байна, дарвал сэрнэ' : 'Туслах — чирж зөөнө'}>
+      {open && tail && <i className="asst-tail" data-side={tail.side} data-warn={msg?.warn ? 'true' : undefined} style={tail.style} aria-hidden="true" />}
+      <div ref={dockRef} className="asst-dock" data-placed={dockStyle ? 'true' : undefined} data-rec={rec === 'rec' ? 'true' : undefined} style={dockStyle}>
+        {rec === 'rec' && <span className="asst-rec-tip" role="status"><i aria-hidden="true" />Сонсож байна — тавихад илгээнэ</span>}
+        <button type="button" className="asst-btn" onClick={onCharacter} onPointerDown={pressDown} onPointerMove={pressMove} onPointerUp={pressUp} onPointerCancel={pressUp}
+          onContextMenu={e => e.preventDefault()}
+          aria-label={open ? 'Туслахыг хаах' : 'Туслахыг нээх'}
+          title={prefs.sleep ? 'Унтаж байна, дарвал сэрнэ' : canMic ? 'Дарвал бичнэ · удаан дарж ярина · чирж зөөнө' : 'Дарвал бичнэ · чирж зөөнө'}>
           <AssistantCharacter pose={pose} />
         </button>
-        {canMic && (
-          <button type="button" className="asst-side asst-say" data-on={playing ? 'true' : undefined} disabled={!sayText && !playing}
-            onClick={() => void listen()} aria-label={playing ? 'Зогсоох' : 'Хариуг сонсох'} title={playing ? 'Зогсоох' : 'Хариуг сонсох'}>
-            {playing ? <Square size={18} fill="currentColor" /> : <Volume2 size={24} />}
-          </button>
-        )}
       </div>
     </>
   )
