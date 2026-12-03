@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 // Админы туслахын дүр: чихэвчтэй саваа хүн. Төлөвийг data-s-ээр сольж, хөдөлгөөнийг globals.css (.asst-av) хийнэ.
 import { useEffect, useRef } from 'react'
 
