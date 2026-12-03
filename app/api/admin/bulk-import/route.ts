@@ -153,7 +153,8 @@ export async function POST(req: NextRequest) {
     cargoId, userId: admin.userId, userName: admin.name,
     action: 'shipment:import',
     detail: [nEreen && `Эрээн ${nEreen}`, codes.length - nEreen && `Ирсэн ${codes.length - nEreen}`].filter(Boolean).join(' · ') + ' ачаа'
-      + (ownerChanges.length ? ` · ${ownerChanges.length} ачааны эзэн Excel-ийн утсаар солигдсон` : ''),
+      + (ownerChanges.length ? ` · ${ownerChanges.length} ачааны эзэн Excel-ийн утсаар солигдсон` : '')
+      + (body.via === 'assistant' ? ' · AI туслахаар (зургаас)' : ''),
   })
 
   // Ирсэн/олгосон ачааг дээрх upsert хөндөөгүй — шинээр орсонд тооцохгүй

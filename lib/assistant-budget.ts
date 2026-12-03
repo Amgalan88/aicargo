@@ -19,6 +19,19 @@ const url = process.env.UPSTASH_REDIS_REST_URL, token = process.env.UPSTASH_REDI
 const redis = url && token ? new Redis({ url, token }) : null
 const ub = (now: Date) => new Date(now.getTime() + 8 * 3600_000).toISOString()
 
+// Дуу (яриа таних, унших): асуултын тоонд орохгүй, зөвхөн сарын зардлын хязгаарыг шалгана
+export async function monthlyBudgetOk(cargoId: number, now = new Date()): Promise<boolean> {
+  if (!redis) return true
+  try {
+    const month = ub(now).slice(0, 7)
+    const [total, cargo] = await Promise.all([redis.get<number>(`asst:usd:${month}`), redis.get<number>(`asst:usd:${cargoId}:${month}`)])
+    return Number(total ?? 0) < MONTHLY_USD && Number(cargo ?? 0) < CARGO_MONTHLY_USD
+  } catch (e) {
+    console.error('[assistant-budget] check', e)
+    return true
+  }
+}
+
 export async function reserveQuestion(userId: number, cargoId: number, now = new Date()): Promise<{ ok: true; remaining: number } | { ok: false; error: string }> {
   if (!redis) return { ok: true, remaining: DAILY_QUESTIONS }
   try {

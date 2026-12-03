@@ -1,17 +1,26 @@
 'use client'
-// Админы туслах: дэлгэцийн буланд зогсдог дүр. Дарахад бэлэн асуулт, команд, хуудасны тайлбар өгнө.
-// Эхний хувилбар AI-гүй: тоог /api/admin/assistant DB-ээс гаргана. Анхааруулгыг хуудсууд assistantSay()-аар илгээнэ.
-import { useCallback, useEffect, useRef, useState } from 'react'
+// Админы туслах: дэлгэцийн хаана ч чирж байрлуулдаг дүр. Хоёр талд нь том микрофон (дарж ярина)
+// ба «Сонсох» (хариуг уншина) товч. Бэлэн асуулт, чөлөөт асуулт (Claude Haiku), хуудасны тайлбар,
+// ачааны шошгоны зургаас Эрээнд оруулах / Ирсэн болгох (админ картан дээр зөвшөөрсний дараа л хадгална).
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
 import { usePathname } from 'next/navigation'
-import { ArrowRight, X } from 'lucide-react'
+import { ArrowRight, Camera, Mic, MoreHorizontal, Square, Volume2, X } from 'lucide-react'
 import AssistantCharacter, { type AssistantPose } from './AssistantCharacter'
+import PlanCard, { toPlan, rowReady, rowPrice, type Plan, type EditRow } from './PlanCard'
+import { compressImage, micSupported, startRecording, SILENT_WAV, type AttachedImage, type Recording } from './media'
 import { pageHelp } from '@/lib/assistant-pages'
 import { ASSISTANT_EVENT, type AssistantSignal } from '@/lib/assistant-bus'
 import type { AssistantItem } from '@/lib/assistant'
+import type { LabelAction, PlanRow } from '@/lib/assistant-vision'
 
-type Prefs = { intro?: boolean; sleep?: boolean; hidden?: boolean; quiet?: boolean }
+type Pos = { fx: number; fy: number }
+type Prefs = { intro?: boolean; sleep?: boolean; hidden?: boolean; quiet?: boolean; pos?: Pos }
 type Action = { label: string; run: () => void }
-type Msg = { q?: string; text: string; items?: AssistantItem[]; note?: string; loading?: boolean; warn?: boolean; actions?: Action[] }
+type Labels = { image: number; trackCode: string; phone: string }[]
+type Msg = {
+  q?: string; text: string; items?: AssistantItem[]; note?: string; loading?: boolean; warn?: boolean; actions?: Action[]
+  plan?: Plan; choose?: { labels: Labels; price: number | null }
+}
 type QuickKey = 'today' | 'waiting' | 'top' | 'page'
 
 const QUICK: { key: QuickKey; label: string }[] = [
@@ -21,10 +30,15 @@ const QUICK: { key: QuickKey; label: string }[] = [
   { key: 'page', label: 'Энэ хуудсыг тайлбарла' },
 ]
 const UNKNOWN = 'Одоохондоо доорх асуултуудад хариулна. Чөлөөт асуултад хариулах боломж удахгүй нэмэгдэнэ.'
+const MAX_IMAGES = 8
+const MAX_REC_MS = 45_000
+const HOLD_MS = 450
 
 function readPrefs(key: string): Prefs {
   try { return JSON.parse(localStorage.getItem(key) || '{}') ?? {} } catch { return {} }
 }
+const todayUB = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
 
 export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { userId: number; isOwner: boolean; cargoName: string; ai: boolean }) {
   const pathname = usePathname()
@@ -38,16 +52,37 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
   const [msg, setMsg] = useState<Msg | null>(null)
   const [step, setStep] = useState<number | null>(null)
   const [input, setInput] = useState('')
+  const [imgs, setImgs] = useState<AttachedImage[]>([])
+  const [busy, setBusy] = useState(false)
+  const [rec, setRec] = useState<'idle' | 'rec' | 'busy'>('idle')
+  const [playing, setPlaying] = useState(false)
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
+  const [bubbleStyle, setBubbleStyle] = useState<CSSProperties | undefined>()
+  const [menu, setMenu] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const run = useRef(0)
   // AI-тай сүүлийн 3 асуулт-хариулт (дараагийн асуултын агуулга). Туслахыг хаахад цэвэрлэнэ
   const history = useRef<{ q: string; a: string }[]>([])
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const dockRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const recRef = useRef<Recording | null>(null)
+  const recState = useRef<'idle' | 'rec' | 'busy'>('idle')
+  const recTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pressAt = useRef(0)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const ttsCache = useRef(new Map<string, string>())
+  const dragStart = useRef<{ px: number; py: number; left: number; top: number; w: number; h: number; moved: boolean } | null>(null)
+  const dragged = useRef(false)
+  const imgsRef = useRef<AttachedImage[]>([])
+  imgsRef.current = imgs
+  const canMic = ai && micSupported()
 
   const intro = [
     { title: 'Сайн байна уу! Би танай каргоны AI туслах.', lines: [isOwner ? `${cargoName ? cargoName + ' — ' : ''}таны болон ажилтнуудын админы ажлыг хөнгөвчлөхөөр ирлээ.` : 'Таны өдөр тутмын ажлыг хөнгөвчлөхөөр ирлээ.'] },
-    { title: 'Би юу чадах вэ', lines: ['Өнөөдөр хэдэн ачаа ирж, олгосныг хэлнэ', 'Удаан аваагүй ачаа, хамгийн их төлсөн хэрэглэгчдийг гаргана', 'Хуудас бүрийг яаж ашиглахыг тайлбарлана', 'Бүртгэлийн алдааг анхааруулна', ...(ai ? ['Бусад асуултад ч хариулна, латинаар бичсэн ч ойлгоно'] : [])] },
-    { title: 'Миний дүрэм', lines: ['Зөвхөн танай каргоны мэдээллийг харна', 'Юуг ч өөрөө өөрчлөхгүй', 'Мэдэхгүй зүйлээ мэдэхгүй гэнэ'] },
-    { title: 'Надтай ингэж харилцана', lines: ['Над дээр дарж асуултаа сонгоно', '«Унт» гэвэл унтана, дарвал сэрнэ', '«Нуугд» гэвэл буланд жижиг товч үлдэнэ', ...(isOwner ? ['Тохиргоо → «AI туслах»-аас бүх админд унтрааж болно'] : [])] },
+    { title: 'Би юу чадах вэ', lines: ['Өнөөдөр хэдэн ачаа ирж, олгосныг хэлнэ', 'Удаан аваагүй ачаа, хамгийн их төлсөн хэрэглэгчдийг гаргана', 'Хуудас бүрийг яаж ашиглахыг тайлбарлана', 'Бүртгэлийн алдааг анхааруулна', ...(ai ? ['Шошгоны зургаас ачааг Эрээнд оруулж, Ирсэн болгоно — таны зөвшөөрлөөр', 'Бусад асуултад ч хариулна, латинаар бичсэн ч ойлгоно'] : [])] },
+    { title: 'Миний дүрэм', lines: ['Зөвхөн танай каргоны мэдээллийг харна', 'Таны зөвшөөрөлгүйгээр юуг ч өөрчлөхгүй', 'Мэдэхгүй зүйлээ мэдэхгүй гэнэ'] },
+    { title: 'Надтай ингэж харилцана', lines: ['Над дээр дарж асуултаа сонгоно', ...(canMic ? ['Микрофон дээр дараад ярина, «Сонсох» дарвал хариугаа уншина'] : []), 'Намайг чирээд дэлгэцийн хүссэн газраа тавина', '«Унт» гэвэл унтана, дарвал сэрнэ', '«Нуугд» гэвэл буланд жижиг товч үлдэнэ', ...(isOwner ? ['Тохиргоо → «AI туслах»-аас бүх админд унтрааж болно'] : [])] },
   ]
 
   const savePrefs = useCallback((patch: Prefs) => {
@@ -68,16 +103,32 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
     later(ms, () => setPose(m.warn ? 'warn' : restPose()))
   }
 
+  function clearImages() {
+    imgsRef.current.forEach(i => URL.revokeObjectURL(i.url))
+    setImgs([])
+  }
+
+  function stopAudio() {
+    audioRef.current?.pause()
+    setPlaying(false)
+  }
+
   function close() {
     run.current++; clearTimeout(timer.current)
     history.current = []
-    setOpen(false); setStep(null); setForceShow(false)
+    stopAudio()
+    setOpen(false); setStep(null); setForceShow(false); setMenu(false)
     setPose(restPose())
   }
 
-  function greet(text: string) {
+  // Нээхэд зөвхөн асуух мөр — мэндчилгээ, бэлэн асуулт, командууд «⋯» дотор
+  function openInput() {
     savePrefs({ sleep: false, hidden: false })
-    speak({ text }, 'hello')
+    run.current++
+    setMsg(null); setStep(null); setMenu(false); setOpen(true)
+    setPose('hello')
+    later(1200, () => setPose(restPose()))
+    if (window.matchMedia?.('(pointer: fine)').matches) setTimeout(() => inputRef.current?.focus(), 30)
   }
 
   function startIntro(i = 0) {
@@ -90,7 +141,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
 
   function finishIntro() {
     savePrefs({ intro: true })
-    speak({ text: 'Бэлэн боллоо! Асуух зүйл гарвал над дээр дараарай.' }, 'happy')
+    openInput()
   }
 
   async function ask(key: QuickKey) {
@@ -119,14 +170,20 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
     savePrefs({ quiet: on })
     speak({ text: on ? 'Чимээгүй горимд орлоо. Асуувал л хариулна, анхааруулга өгсөөр байна.' : 'Ердийн горимд буцлаа.' })
   }
+  function resetPlace() {
+    savePrefs({ pos: undefined })
+    speak({ text: 'Байрандаа буцлаа.' })
+  }
 
   function command(raw: string) {
     const t = raw.trim().toLowerCase()
+    // Зураг хавсаргасан бол тушаал (Эрээнд оруул / Ирсэн болго, үнэ) зурагтай хамт явна
+    if (imgsRef.current.length && ai) return void readImages(raw.trim())
     if (!t) return
     // Командууд зөвхөн богино бичвэрт (жш «унтаарай»); урт өгүүлбэр асуулт болж AI руу явна
     const short = t.length <= 16
     if (short && /^(унт|untr|unt)/.test(t)) return sleep()
-    if (short && /^(сэр|бос|ser|bos)/.test(t)) return greet('Сэрчихсэн байна! Юугаар туслах вэ?')
+    if (short && /^(сэр|бос|ser|bos)/.test(t)) return openInput()
     if (short && /^(нуу|nuu)/.test(t)) return hide()
     if (short && /^(чимээгүй|chimeegvi)/.test(t)) return setQuiet(true)
     if (short && /^(ердийн|чимээтэй)/.test(t)) return setQuiet(false)
@@ -165,10 +222,243 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
     if (my === run.current) speak(next)
   }
 
+  // ── Зураг: шошго уншиж Эрээн / Ирсэн бүртгэлийн карт бэлдэнэ (хадгалахгүй) ──
+  async function addFiles(files: FileList | File[]) {
+    const list = Array.from(files).filter(f => f.type.startsWith('image/'))
+    if (!list.length) return
+    const room = MAX_IMAGES - imgsRef.current.length
+    if (room <= 0) { speak({ text: `Нэг удаад ${MAX_IMAGES} хүртэл зураг илгээнэ.` }); return }
+    const added: AttachedImage[] = []
+    for (const f of list.slice(0, room)) {
+      try { added.push(await compressImage(f)) } catch { /* уншигдахгүй зураг — алгасна */ }
+    }
+    setImgs(prev => [...prev, ...added])
+    if (list.length > room) speak({ text: `Эхний ${MAX_IMAGES} зургийг авлаа. Үлдсэнийг дараагийн удаа илгээнэ үү.` })
+    else if (!open) { savePrefs({ sleep: false }); setOpen(true); setStep(null); setMsg(null) }
+  }
+
+  function planMsg(q: string, action: LabelAction, rows: PlanRow[], note?: string): Msg {
+    const plan = toPlan(action, rows)
+    const n = plan.rows.filter(r => rowReady(r, action)).length
+    const text = rows.length
+      ? `${rows.length} шошго уншлаа, ${n} нь бэлэн. Шалгаад ${action === 'ereen' ? '«Эрээнд оруулах»' : '«Ирсэн болгох»'} дарна уу.`
+      : 'Зурагнаас трак код олдсонгүй. Илүү ойроос, тод зураг авна уу.'
+    return { q, text, plan: rows.length ? plan : undefined, note }
+  }
+
+  async function readImages(text: string, action?: LabelAction) {
+    const list = imgsRef.current
+    if (!list.length) return
+    savePrefs({ sleep: false })
+    const my = ++run.current
+    const q = `${text || (action === 'ereen' ? 'Эрээнд оруул' : action === 'arrived' ? 'Ирсэн болго' : '')} · ${list.length} зураг`.replace(/^ · /, '')
+    setOpen(true); setStep(null)
+    setMsg({ q, text: '', loading: true }); setPose('think')
+    let next: Msg
+    try {
+      const res = await fetch('/api/admin/assistant/labels', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ images: list.map(({ mediaType, data }) => ({ mediaType, data })), command: text, action }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) next = { q, text: data.error || 'Алдаа гарлаа. Дахин оролдоно уу.' }
+      else {
+        clearImages()
+        const note = data.remaining != null && data.remaining <= 5 ? `Өнөөдөр ${data.remaining} асуулт үлдлээ.` : undefined
+        next = data.action
+          ? planMsg(q, data.action, data.rows, note)
+          : { q, text: `${data.labels?.length ?? 0} шошго уншлаа. Эдгээрийг юу хийх вэ?`, choose: { labels: data.labels ?? [], price: data.price ?? null }, note }
+      }
+    } catch {
+      next = { q, text: 'Интернэт холболтоо шалгаад дахин оролдоно уу.' }
+    }
+    if (my === run.current) speak(next)
+  }
+
+  // Тушаал тодорхойгүй байсан: уншсан мөрийг сонгосон үйлдлээр дахин тулгана (AI дахин дуудахгүй)
+  async function choose(action: LabelAction) {
+    const c = msg?.choose
+    if (!c) return
+    const my = ++run.current
+    const q = action === 'ereen' ? 'Эрээнд оруул' : 'Ирсэн болго'
+    setMsg({ q, text: '', loading: true }); setPose('think')
+    let next: Msg
+    try {
+      const res = await fetch('/api/admin/assistant/labels', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ labels: c.labels, price: c.price, action }),
+      })
+      const data = await res.json().catch(() => ({}))
+      next = res.ok ? planMsg(q, data.action, data.rows) : { q, text: data.error || 'Алдаа гарлаа. Дахин оролдоно уу.' }
+    } catch {
+      next = { q, text: 'Интернэт холболтоо шалгаад дахин оролдоно уу.' }
+    }
+    if (my === run.current) speak(next)
+  }
+
+  function setPlanRows(rows: EditRow[]) {
+    setMsg(m => (m?.plan ? { ...m, plan: { ...m.plan, rows } } : m))
+  }
+
+  // Админ зөвшөөрлөө: одоо байгаа API-аар хадгална (давхар уншуулалт, эзэн, push, аудит бүгд хэвээр)
+  async function confirmPlan() {
+    const plan = msg?.plan
+    if (!plan || busy) return
+    const rows = plan.rows.filter(r => rowReady(r, plan.action))
+    if (!rows.length) return
+    setBusy(true); setPose('think')
+    let text: string
+    let warn = false
+    try {
+      if (plan.action === 'ereen') {
+        const res = await fetch('/api/admin/bulk-import', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rows: rows.map(r => ({ trackCode: r.trackCode, status: 'EREEN_ARRIVED', ...(r.phoneEdit ? { phone: r.phoneEdit } : {}) })), ereenDate: todayUB(), via: 'assistant' }),
+        })
+        const d = await res.json().catch(() => ({}))
+        if (!res.ok) { text = d.error || 'Хадгалж чадсангүй.'; warn = true }
+        else {
+          text = `✓ ${d.count} ачаа Эрээнд орлоо.`
+          if (d.alreadyArrivedCount) text += `\n${d.alreadyArrivedCount} нь аль хэдийн ирсэн тул хөндөөгүй.`
+          if (d.ownerChangeCount) text += `\n${d.ownerChangeCount} ачааны эзэн шошгоны утсаар тогтов.`
+        }
+      } else {
+        let done = 0
+        const fails: string[] = []
+        for (const r of rows) {
+          const res = await fetch('/api/admin/arrived', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ trackCode: r.trackCode, adminPrice: rowPrice(r), ...(r.phoneEdit ? { phone: r.phoneEdit } : {}), via: 'assistant' }),
+          }).catch(() => null)
+          const d = await res?.json().catch(() => ({}))
+          if (res?.ok && !d?.alreadyArrived) done++
+          else fails.push(`${r.trackCode}: ${d?.warning || d?.error || 'алдаа'}`)
+        }
+        text = done ? `✓ ${done} ачаа Ирсэн боллоо.` : 'Ирсэн болгож чадсангүй.'
+        if (fails.length) { text += `\n${fails.slice(0, 5).join('\n')}`; warn = !done }
+      }
+    } catch {
+      text = 'Интернэт холболтоо шалгаад дахин оролдоно уу.'; warn = true
+    }
+    setBusy(false)
+    speak({ q: msg?.q, text, warn, actions: [{ label: 'Ойлголоо', run: () => setMsg(null) }] }, warn ? 'warn' : 'happy')
+  }
+
+  // ── Дуу: том микрофон (дарж байгаад ярина эсвэл нэг дараад ярьж, дахин дарна) ──
+  function setRecState(s: 'idle' | 'rec' | 'busy') { recState.current = s; setRec(s) }
+
+  async function micDown(e: RPointerEvent) {
+    e.preventDefault()
+    if (recState.current === 'rec') return void stopAndSend()
+    if (recState.current === 'busy') return
+    stopAudio()
+    pressAt.current = Date.now()
+    try {
+      setRecState('busy')
+      recRef.current = await startRecording()
+      setRecState('rec')
+      savePrefs({ sleep: false })
+      run.current++; clearTimeout(timer.current)
+      setPose('listen')
+      clearTimeout(recTimer.current)
+      recTimer.current = setTimeout(() => { if (recState.current === 'rec') void stopAndSend() }, MAX_REC_MS)
+    } catch {
+      setRecState('idle')
+      speak({ text: 'Микрофон ашиглах зөвшөөрөл өгнө үү (браузерын хаягийн мөрний хажууд).', warn: true })
+    }
+  }
+
+  function micUp() {
+    if (recState.current === 'rec' && Date.now() - pressAt.current > HOLD_MS) void stopAndSend()
+  }
+
+  async function stopAndSend() {
+    const r = recRef.current
+    if (!r || recState.current !== 'rec') return
+    clearTimeout(recTimer.current)
+    setRecState('busy')
+    recRef.current = null
+    setPose('think')
+    try {
+      const { file, seconds } = await r.stop()
+      const form = new FormData()
+      form.append('audio', file)
+      form.append('seconds', String(seconds))
+      const res = await fetch('/api/admin/assistant/speech', { method: 'POST', body: form })
+      const d = await res.json().catch(() => ({}))
+      setRecState('idle')
+      if (!res.ok) return speak({ text: d.error || 'Яриаг таньж чадсангүй.', warn: true })
+      const text = String(d.text ?? '').trim()
+      if (!text) return speak({ text: 'Сонсогдсонгүй. Дахин ярина уу.' })
+      command(text)
+    } catch {
+      setRecState('idle')
+      speak({ text: 'Дуу бичихэд алдаа гарлаа. Дахин оролдоно уу.', warn: true })
+    }
+  }
+
+  // ── Сонсох: одоогийн хариуг уншина ──
+  const sayText = msg && !msg.loading ? [msg.text, msg.note].filter(Boolean).join('\n') : ''
+  async function listen() {
+    if (playing) return stopAudio()
+    if (!sayText) return
+    const a = (audioRef.current ??= new Audio())
+    a.onended = () => { setPlaying(false); setPose(restPose()) }
+    a.onerror = () => setPlaying(false)
+    // iOS: товч дарсан агшинд тоглуулахыг нээнэ
+    a.src = SILENT_WAV; a.play().catch(() => {})
+    setPlaying(true); setPose('think')
+    try {
+      let url = ttsCache.current.get(sayText)
+      if (!url) {
+        const res = await fetch('/api/admin/assistant/speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: sayText }) })
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}))
+          setPlaying(false); setPose(restPose())
+          return speak({ text: d.error || 'Уншиж чадсангүй.', warn: true })
+        }
+        url = URL.createObjectURL(await res.blob())
+        ttsCache.current.set(sayText, url)
+      }
+      a.src = url
+      await a.play()
+      setPose('talk')
+    } catch {
+      setPlaying(false); setPose(restPose())
+    }
+  }
+
+  // ── Чирэх: дүрийг дэлгэцийн хаана ч тавина (байрлалыг админ бүрт хадгална) ──
+  function dragDown(e: RPointerEvent<HTMLButtonElement>) {
+    const dock = dockRef.current
+    if (!dock || e.button !== 0) return
+    const r = dock.getBoundingClientRect()
+    dragStart.current = { px: e.clientX, py: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height, moved: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function dragMove(e: RPointerEvent<HTMLButtonElement>) {
+    const s = dragStart.current
+    if (!s) return
+    const dx = e.clientX - s.px, dy = e.clientY - s.py
+    if (!s.moved && Math.hypot(dx, dy) < 8) return
+    s.moved = true
+    setDrag({ x: clamp(s.left + dx, 4, innerWidth - s.w - 4), y: clamp(s.top + dy, 4, innerHeight - s.h - 4) })
+  }
+  function dragUp() {
+    const s = dragStart.current
+    dragStart.current = null
+    if (!s?.moved) return
+    dragged.current = true
+    setDrag(d => {
+      if (d) savePrefs({ pos: { fx: d.x / Math.max(1, innerWidth - s.w), fy: d.y / Math.max(1, innerHeight - s.h) } })
+      return null
+    })
+  }
+
   function onCharacter() {
-    if (prefsRef.current.sleep) return greet('Сэрлээ! Юугаар туслах вэ?')
-    if (open) return close()
-    greet('Сайн байна уу! Юугаар туслах вэ?')
+    if (dragged.current) { dragged.current = false; return }
+    if (open && !prefsRef.current.sleep) return close()
+    openInput()
   }
 
   // Эхлэл: хадгалсан тохиргоо (админ бүрт тусдаа), анх удаа бол танилцуулга
@@ -177,8 +467,8 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
     prefsRef.current = p
     setPrefs(p)
     setReady(true)
-    if (!p.intro) { setOpen(true); setStep(0); setPose('hello'); later(2400, () => setPose('idle')) }
-    else setPose(p.sleep ? 'sleep' : 'idle')
+    // Танилцуулга автоматаар гарахгүй — «⋯» → «Танилцуулга»
+    setPose(p.sleep ? 'sleep' : 'idle')
     return () => clearTimeout(timer.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeKey])
@@ -199,20 +489,57 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
 
   // Хаалттай, сул үед хааяа гараа даллана
   useEffect(() => {
-    if (open || prefs.quiet || prefs.sleep || prefs.hidden) return
+    if (open || prefs.quiet || prefs.sleep || prefs.hidden || rec !== 'idle') return
     const id = setInterval(() => {
       setPose(p => (p === 'idle' ? 'hello' : p))
       setTimeout(() => setPose(p => (p === 'hello' ? 'idle' : p)), 1600)
     }, 15000)
     return () => clearInterval(id)
-  }, [open, prefs.quiet, prefs.sleep, prefs.hidden])
+  }, [open, prefs.quiet, prefs.sleep, prefs.hidden, rec])
+
+  // Цэвэрлэгээ: бичлэг, дуу, зургийн URL
+  useEffect(() => () => {
+    recRef.current?.cancel()
+    clearTimeout(recTimer.current)
+    audioRef.current?.pause()
+    ttsCache.current.forEach(u => URL.revokeObjectURL(u))
+    imgsRef.current.forEach(i => URL.revokeObjectURL(i.url))
+  }, [])
+
+  // Хадгалсан байрлал → пиксел (цонхны хэмжээ өөрчлөгдөхөд дахин бодно)
+  const [, setVp] = useState(0)
+  useEffect(() => {
+    const on = () => setVp(v => v + 1)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  let dockStyle: CSSProperties | undefined
+  if (drag) dockStyle = { left: drag.x, top: drag.y }
+  else if (prefs.pos && dockRef.current && typeof window !== 'undefined') {
+    const r = dockRef.current.getBoundingClientRect()
+    dockStyle = { left: clamp(prefs.pos.fx * (innerWidth - r.width), 4, innerWidth - r.width - 4), top: clamp(prefs.pos.fy * (innerHeight - r.height), 4, innerHeight - r.height - 4) }
+  }
+
+  // Бөмбөлгийг дүрийн байрлалаас хамааруулж дээр / доор, дэлгэцэн дотор байрлуулна
+  useLayoutEffect(() => {
+    const dock = dockRef.current
+    if (!open || !dock) return
+    const r = dock.getBoundingClientRect()
+    const vw = innerWidth, vh = innerHeight
+    const w = Math.min(360, vw - 24)
+    const left = clamp(r.left + r.width / 2 - w / 2, 12, vw - w - 12)
+    const above = r.top + r.height / 2 > vh / 2
+    setBubbleStyle(above
+      ? { left, right: 'auto', width: w, top: 'auto', bottom: vh - r.top + 8, maxHeight: Math.min(560, r.top - 20) }
+      : { left, right: 'auto', width: w, bottom: 'auto', top: r.bottom + 8, maxHeight: Math.min(560, vh - r.bottom - 20) })
+  }, [open, drag, prefs.pos, msg, step, imgs.length])
 
   if (!ready) return null
   const visible = !prefs.hidden || forceShow
 
   if (!visible) {
     return (
-      <button type="button" className="asst-tab" onClick={() => greet('Буцаад ирлээ! Юугаар туслах вэ?')}>
+      <button type="button" className="asst-tab" onClick={openInput}>
         <i aria-hidden="true" />Туслах
       </button>
     )
@@ -222,14 +549,18 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
   return (
     <>
       {open && (
-        <div className="asst-bubble" data-warn={msg?.warn ? 'true' : undefined} role="dialog" aria-label="Туслах">
+        <div className="asst-bubble" style={bubbleStyle} data-bare={!introStep && !msg ? 'true' : undefined} data-warn={msg?.warn ? 'true' : undefined} role="dialog" aria-label="Туслах"
+          onKeyDown={e => { if (e.key === 'Escape') close() }}
+          onDragOver={e => { if (ai) e.preventDefault() }} onDrop={e => { if (!ai) return; e.preventDefault(); void addFiles(e.dataTransfer.files) }}>
+          {(introStep || msg) && (
           <div className="asst-head">
             <b>Туслах</b>
             {step != null && <span className="asst-steps" aria-label={`${step + 1}/${intro.length}`}>{intro.map((_, k) => <i key={k} className={k === step ? 'on' : ''} />)}</span>}
             <button type="button" className="asst-x" onClick={close} aria-label="Хаах"><X size={16} /></button>
           </div>
+          )}
 
-          <div className="asst-body" aria-live="polite">
+          {(introStep || msg) && <div className="asst-body" aria-live="polite">
             {introStep ? (
               <div className="asst-intro">
                 <b>{introStep.title}</b>
@@ -247,7 +578,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
                 {msg.note && <p className="asst-note">{msg.note}</p>}
               </>
             ) : null}
-          </div>
+          </div>}
 
           {introStep ? (
             <div className="asst-acts">
@@ -255,32 +586,82 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
                 ? <><button type="button" className="btn btn-sm" onClick={() => startIntro(step! + 1)}>Дараах</button><button type="button" className="btn-ghost btn-sm" onClick={finishIntro}>Алгасах</button></>
                 : <button type="button" className="btn btn-sm" onClick={finishIntro}>Эхлэх</button>}
             </div>
+          ) : msg?.plan ? (
+            <PlanCard plan={msg.plan} busy={busy} onChange={setPlanRows} onConfirm={() => void confirmPlan()} onCancel={() => speak({ text: 'Болилоо. Юу ч өөрчлөгдсөнгүй.' })} />
+          ) : msg?.choose ? (
+            <div className="asst-acts">
+              <button type="button" className="btn btn-sm" onClick={() => void choose('ereen')}>Эрээнд оруулах</button>
+              <button type="button" className="btn btn-sm" onClick={() => void choose('arrived')}>Ирсэн болгох</button>
+              <button type="button" className="btn-ghost btn-sm" onClick={() => speak({ text: 'Болилоо.' })}>Болих</button>
+            </div>
           ) : msg?.actions ? (
             <div className="asst-acts">{msg.actions.map(a => <button key={a.label} type="button" className="btn btn-sm" onClick={a.run}>{a.label}</button>)}</div>
           ) : (
             <>
-              {!prefs.quiet && (
-                <div className="asst-chips">
-                  {QUICK.map(x => <button key={x.key} type="button" className="asst-chip" onClick={() => void ask(x.key)}>{x.label}</button>)}
+              {imgs.length > 0 ? (
+                <div className="asst-imgs">
+                  <div className="asst-thumbs">
+                    {imgs.map((im, i) => (
+                      <span key={im.url} className="asst-thumb">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={im.url} alt={`Зураг ${i + 1}`} />
+                        <button type="button" onClick={() => { URL.revokeObjectURL(im.url); setImgs(prev => prev.filter(x => x !== im)) }} aria-label="Зураг хасах"><X size={11} /></button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="asst-chips">
+                    <button type="button" className="asst-chip" onClick={() => void readImages('', 'ereen')}>Эрээнд оруул</button>
+                    <button type="button" className="asst-chip" onClick={() => void readImages('', 'arrived')}>Ирсэн болго</button>
+                    <button type="button" className="asst-chip" onClick={clearImages}>Зураг арилгах</button>
+                  </div>
                 </div>
-              )}
-              <form className="asst-ask" onSubmit={e => { e.preventDefault(); command(input); setInput('') }}>
-                <input id="asst-input" value={input} onChange={e => setInput(e.target.value)} placeholder={ai ? 'Юу ч асуугаарай…' : 'Асуулт эсвэл команд…'} autoComplete="off" aria-label="Асуулт эсвэл команд" />
+              ) : null}
+              <form className="asst-ask" onSubmit={e => { e.preventDefault(); setMenu(false); command(input); setInput('') }}>
+                {ai && (
+                  <>
+                    <button type="button" className="asst-cam" onClick={() => fileRef.current?.click()} aria-label="Шошгоны зураг нэмэх" title="Шошгоны зураг (Эрээнд оруулах, Ирсэн болгох)"><Camera size={17} /></button>
+                    <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files) void addFiles(e.target.files); e.target.value = '' }} />
+                  </>
+                )}
+                <input id="asst-input" ref={inputRef} value={input} onChange={e => setInput(e.target.value)}
+                  onPaste={e => { const f = Array.from(e.clipboardData.files); if (ai && f.length) { e.preventDefault(); void addFiles(f) } }}
+                  placeholder={imgs.length ? 'жш: Ирсэн болго, үнэ 2500' : ai ? 'Юу ч асуугаарай…' : 'Асуулт эсвэл команд…'} autoComplete="off" aria-label="Асуулт эсвэл команд" />
+                <button type="button" className="asst-more" data-on={menu ? 'true' : undefined} onClick={() => setMenu(m => !m)} aria-label="Бусад" aria-expanded={menu} title="Бэлэн асуулт, тохиргоо"><MoreHorizontal size={17} /></button>
                 <button type="submit" className="asst-send" aria-label="Илгээх"><ArrowRight size={16} /></button>
               </form>
+              {menu && (
               <div className="asst-cmds">
+                {QUICK.map(x => <button key={x.key} type="button" className="asst-chip asst-chip-q" onClick={() => { setMenu(false); void ask(x.key) }}>{x.label}</button>)}
                 <button type="button" className="asst-chip" onClick={sleep}>Унт</button>
                 <button type="button" className="asst-chip" onClick={hide}>Нуугд</button>
                 <button type="button" className="asst-chip" onClick={() => setQuiet(!prefs.quiet)}>{prefs.quiet ? 'Ердийн горим' : 'Чимээгүй'}</button>
                 <button type="button" className="asst-chip" onClick={() => startIntro(0)}>Танилцуулга</button>
+                {prefs.pos && <button type="button" className="asst-chip" onClick={resetPlace}>Байранд нь буцаа</button>}
               </div>
+              )}
             </>
           )}
         </div>
       )}
-      <button type="button" className="asst-btn" onClick={onCharacter} aria-label={open ? 'Туслахыг хаах' : 'Туслахыг нээх'} title={prefs.sleep ? 'Унтаж байна, дарвал сэрнэ' : 'Туслах'}>
-        <AssistantCharacter pose={pose} />
-      </button>
+      <div ref={dockRef} className="asst-dock" data-placed={dockStyle ? 'true' : undefined} style={dockStyle}>
+        {canMic && (
+          <button type="button" className="asst-side asst-mic" data-on={rec === 'rec' ? 'true' : undefined} disabled={rec === 'busy'}
+            onPointerDown={e => void micDown(e)} onPointerUp={micUp} onContextMenu={e => e.preventDefault()}
+            aria-label={rec === 'rec' ? 'Ярьж дууслаа' : 'Дарж ярих'} title={rec === 'rec' ? 'Дахин дарвал илгээнэ' : 'Дарж байгаад ярина (эсвэл нэг дараад ярьж, дахин дарна)'}>
+            {rec === 'rec' ? <Square size={20} fill="currentColor" /> : <Mic size={24} />}
+          </button>
+        )}
+        <button type="button" className="asst-btn" onClick={onCharacter} onPointerDown={dragDown} onPointerMove={dragMove} onPointerUp={dragUp} onPointerCancel={dragUp}
+          aria-label={open ? 'Туслахыг хаах' : 'Туслахыг нээх'} title={prefs.sleep ? 'Унтаж байна, дарвал сэрнэ' : 'Туслах — чирж зөөнө'}>
+          <AssistantCharacter pose={pose} />
+        </button>
+        {canMic && (
+          <button type="button" className="asst-side asst-say" data-on={playing ? 'true' : undefined} disabled={!sayText && !playing}
+            onClick={() => void listen()} aria-label={playing ? 'Зогсоох' : 'Хариуг сонсох'} title={playing ? 'Зогсоох' : 'Хариуг сонсох'}>
+            {playing ? <Square size={18} fill="currentColor" /> : <Volume2 size={24} />}
+          </button>
+        )}
+      </div>
     </>
   )
 }

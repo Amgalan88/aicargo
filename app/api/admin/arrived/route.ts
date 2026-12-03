@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
   if (!admin) return unauthorized()
   if (admin.role !== 'ADMIN') return forbidden()
 
-  const { trackCode, adminPrice, adminNote, phone: manualPhone, dispatchId: dispatchRaw, allowNoPhone } = await req.json()
+  const { trackCode, adminPrice, adminNote, phone: manualPhone, dispatchId: dispatchRaw, allowNoPhone, via } = await req.json()
   if (!trackCode) {
     return NextResponse.json({ error: 'Трак код оруулна уу' }, { status: 400 })
   }
@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
     action: scan.manualNoPhone ? MANUAL_NO_PHONE_AUDIT_ACTION : 'shipment:register-arrived',
     detail: scan.manualNoPhone
       ? manualNoPhoneAuditDetail(code, shipment.adminPrice)
-      : `${code}${shipment.phone ? ' · ' + shipment.phone : ''}${shipment.adminPrice != null ? ' · ' + Number(shipment.adminPrice).toLocaleString() + '₮' : ''}`,
+      : `${code}${shipment.phone ? ' · ' + shipment.phone : ''}${shipment.adminPrice != null ? ' · ' + Number(shipment.adminPrice).toLocaleString() + '₮' : ''}${via === 'assistant' ? ' · AI туслахаар (зургаас)' : ''}`,
   })
 
   // Ачилт сонгосон бол (туршилт): энэ код ачилтад байсан эсэх
