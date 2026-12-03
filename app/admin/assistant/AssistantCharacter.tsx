@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 // Админы туслахын дүр: чихэвчтэй саваа хүн. Төлөвийг data-s-ээр сольж, хөдөлгөөнийг globals.css (.asst-av) хийнэ.
 import { useEffect, useRef } from 'react'
 
@@ -30,33 +30,36 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
           <feDisplacementMap in="SourceGraphic" scale={1.8} />
         </filter>
       </defs>
-      <ellipse cx="80" cy="205" rx="30" ry="4" fill="var(--text)" opacity=".12" />
+      <ellipse cx="80" cy="205" rx="32" ry="4.5" fill="var(--text)" opacity=".12" />
       <g className="fig">
-        <g filter="url(#asst-rough)" fill="none" stroke={I} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M80 90 L80 150" />
-          <path d="M80 150 L69 198" /><path d="M80 150 L91 198" />
+        {/* Хөл — зузаан, гутал том */}
+        <g filter="url(#asst-rough)" fill="none" stroke={I} strokeWidth="8" strokeLinecap="round">
+          <path d="M71 150 L68 196" /><path d="M89 150 L92 196" />
         </g>
-        <g fill={I}><ellipse cx="65" cy="200" rx="7.5" ry="3.6" /><ellipse cx="95" cy="200" rx="7.5" ry="3.6" /></g>
+        <g fill={I}><ellipse cx="65" cy="199" rx="10" ry="5" /><ellipse cx="95" cy="199" rx="10" ry="5" /></g>
 
-        <g filter="url(#asst-rough)">
-          <path d="M73 91 L80 113 L87 91" fill="none" stroke={A} strokeWidth="2.2" strokeLinejoin="round" />
-          <rect x="69" y="112" width="22" height="15" rx="3" fill={A} />
+        {/* Гар — мөрнөөс (62,103)/(98,103) гарна, биеийн ард зурагдана */}
+        <g filter="url(#asst-rough)" fill="none" stroke={I} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">
+          <g data-p="idle hello listen think happy sleep"><path d="M62 103 L49 124 L47 142" /><circle cx="47" cy="144" r="5" fill={I} /></g>
+          <g data-p="talk"><g className="gest l"><path d="M62 103 L48 120 L36 110" /><circle cx="35" cy="109" r="5" fill={I} /></g></g>
+          <g data-p="warn"><path d="M62 103 L46 120 L54 136" /><circle cx="55" cy="137" r="5" fill={I} /></g>
+
+          <g data-p="idle sleep"><path d="M98 103 L111 124 L113 142" /><circle cx="113" cy="144" r="5" fill={I} /></g>
+          <g data-p="hello"><path d="M98 103 L116 96" /><g className="wv"><path d="M116 96 L128 76" /><circle cx="129" cy="73" r="5.5" fill={I} /></g></g>
+          <g data-p="listen"><path d="M98 103 L118 104 L124 76" /><circle cx="124" cy="73" r="5.5" fill={I} /></g>
+          <g data-p="think"><path d="M98 103 L112 120 L94 100" /><circle cx="92" cy="98" r="5.5" fill={I} /></g>
+          <g data-p="talk"><g className="gest"><path d="M98 103 L114 122 L126 110" /><circle cx="127" cy="109" r="5" fill={I} /></g></g>
+          <g data-p="warn"><path d="M98 103 L116 98 L128 84" /><rect x="123" y="66" width="14" height="18" rx="6" fill={I} stroke="none" transform="rotate(14 130 75)" /></g>
+          <g data-p="happy"><path d="M98 103 L116 104 L122 88" /><circle cx="122" cy="85" r="6" fill={I} /><path d="M123 80 L124 71" strokeWidth="5" /></g>
         </g>
-        <text x="80" y="123" textAnchor="middle" fontFamily="inherit" fontWeight="800" fontSize="9.5" fill="#fff">AI</text>
 
-        <g filter="url(#asst-rough)" fill="none" stroke={I} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-          <g data-p="idle hello listen think happy sleep"><path d="M80 106 L64 130 L60 150" /><circle cx="60" cy="151" r="4" fill={I} /></g>
-          <g data-p="talk"><g className="gest l"><path d="M80 106 L62 124 L50 114" /><circle cx="49" cy="113" r="4" fill={I} /></g></g>
-          <g data-p="warn"><path d="M80 106 L62 124 L76 138" /><circle cx="77" cy="139" r="4" fill={I} /></g>
-
-          <g data-p="idle sleep"><path d="M80 106 L96 130 L100 150" /><circle cx="100" cy="151" r="4" fill={I} /></g>
-          <g data-p="hello"><path d="M80 106 L106 100" /><g className="wv"><path d="M106 100 L124 80" /><circle cx="125" cy="78" r="4.5" fill={I} /></g></g>
-          <g data-p="listen"><path d="M80 106 L108 108 L121 76" /><circle cx="122" cy="74" r="4.5" fill={I} /></g>
-          <g data-p="think"><path d="M80 106 L104 116 L93 99" /><circle cx="92" cy="97" r="4.5" fill={I} /></g>
-          <g data-p="talk"><g className="gest"><path d="M80 106 L100 124 L114 114" /><circle cx="115" cy="113" r="4" fill={I} /></g></g>
-          <g data-p="warn"><path d="M80 106 L108 102 L124 88" /><rect x="120" y="71" width="13" height="17" rx="5.5" fill={I} stroke="none" transform="rotate(14 126 80)" /></g>
-          <g data-p="happy"><path d="M80 106 L106 108 L117 92" /><circle cx="118" cy="89" r="5.5" fill={I} /><path d="M119 84 L120 75" strokeWidth="4" /></g>
+        {/* Бие — өнгөт хүрэм, «AI» тэмдэгтэй */}
+        <g filter="url(#asst-rough)" stroke={F} strokeWidth="3" strokeLinejoin="round">
+          <path d="M60 100 Q60 88 72 88 L88 88 Q100 88 100 100 L102 144 Q102 154 92 154 L68 154 Q58 154 58 144 Z" fill={A} />
+          <path d="M80 92 L80 150" fill="none" strokeWidth="1.6" opacity=".35" />
         </g>
+        <rect x="68" y="110" width="24" height="15" rx="4" fill={PAPER} />
+        <text x="80" y="121.5" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="10" fill={A}>AI</text>
 
         <g filter="url(#asst-rough)" stroke={F} strokeLinejoin="round">
           <circle cx="80" cy="62" r="30" fill={PAPER} strokeWidth="3.5" />
