@@ -9,6 +9,11 @@ export type AssistantPose =
   | 'facepalm' // алдаа, сонсогдсонгүй: духаа барина
   | 'point'    // карт гарахад бөмбөлөг рүү заана
   | 'walk'     // чирж зөөхөд алхана
+  // Сул үедээ санамсаргүй хийх үйлдлүүд (амьд мэт)
+  | 'sit' | 'read' | 'tea' | 'stretch'
+
+// Зогсож байгаа байрлалууд (суугаагүй) — хөл, пүүз эдгээрт харагдана
+const STAND = 'idle hello listen think talk warn happy sleep cheer facepalm point walk tea stretch'
 
 const F = '#1c1917'          // хүрээ, нүүр (дүр цагаан тул үргэлж бараан)
 const A = 'var(--accent)'
@@ -21,24 +26,32 @@ function Limbs({ c, w }: { c: string; w: number }) {
   return (
     <g fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">
       <path d="M80 90 L80 148" />
-      <g className="step l"><path d="M80 146 L70 193" /></g>
-      <g className="step r"><path d="M80 146 L90 193" /></g>
+      <g data-p={STAND}>
+        <g className="step l"><path d="M80 146 L70 193" /></g>
+        <g className="step r"><path d="M80 146 L90 193" /></g>
+      </g>
+      <g data-p="sit read"><path d="M80 146 L100 148 L101 193" /><path d="M80 146 L93 152 L92 193" /></g>
 
       {/* Зүүн гар */}
-      <g data-p="idle hello listen think happy sleep walk facepalm"><g className="swing l"><path d="M80 104 L66 128 L62 147" /></g></g>
+      <g data-p="idle hello listen think happy sleep walk facepalm tea"><g className="swing l"><path d="M80 104 L66 128 L62 147" /></g></g>
       <g data-p="talk"><g className="gest l"><path d="M80 104 L62 122 L49 112" /></g></g>
       <path data-p="warn point" d="M80 104 L62 122 L76 137" />
-      <path data-p="cheer" d="M80 104 L56 95 L31 77" />
+      <path data-p="cheer stretch" d="M80 104 L56 95 L31 77" />
+      <path data-p="sit" d="M80 104 L68 126 L86 144" />
+      <path data-p="read" d="M80 104 L65 123 L69 113" />
 
       {/* Баруун гар */}
       <g data-p="idle sleep walk"><g className="swing r"><path d="M80 104 L94 128 L98 147" /></g></g>
+      <path data-p="sit" d="M80 104 L94 126 L102 144" />
+      <path data-p="read" d="M80 104 L95 123 L91 113" />
+      <path data-p="tea" d="M80 104 L98 125 L101 113" />
       <g data-p="hello"><path d="M80 104 L104 98" /><g className="wv"><path d="M104 98 L121 77" /></g></g>
       <path data-p="listen" d="M80 104 L106 106 L117 77" />
       <path data-p="think" d="M80 104 L103 115 L92 95" />
       <g data-p="talk"><g className="gest"><path d="M80 104 L98 122 L112 111" /></g></g>
       <path data-p="warn" d="M80 104 L106 100 L121 84 L124 74" />
       <path data-p="happy" d="M80 104 L104 106 L113 90 L114 80" />
-      <path data-p="cheer" d="M80 104 L104 95 L129 77" />
+      <path data-p="cheer stretch" d="M80 104 L104 95 L129 77" />
       <g data-p="point"><g className="pt"><path d="M80 104 L104 94 L127 78" /></g></g>
     </g>
   )
@@ -76,6 +89,11 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
       </defs>
       <ellipse className="shadow" cx="80" cy="204" rx="30" ry="4.5" fill="var(--text)" opacity=".12" />
       <g className="fig">
+        {/* Сандал (суух, унших үед) — биеийн ард */}
+        <g data-p="sit read" filter="url(#asst-rough)" stroke={F} strokeWidth="2.6" strokeLinecap="round">
+          <path d="M67 152 L63 198 M95 152 L99 198 M65 176 L97 176" fill="none" />
+          <rect x="61" y="143" width="40" height="9" rx="4" fill="#c99a6b" />
+        </g>
         {/* Бие, гар, хөл — цагаан гуурс */}
         <g filter="url(#asst-rough)">
           <Limbs c={F} w={10} />
@@ -85,8 +103,28 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
         <rect x="72" y="110" width="16" height="11" rx="3" fill={A} stroke={F} strokeWidth="1.4" />
         <text x="80" y="118.6" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="7.5" fill="#fff">AI</text>
         <g filter="url(#asst-rough)" stroke={F} strokeWidth="2.4">
-          <g className="step l"><path d="M60 197 Q60 190 68 190 Q75 190 76 197 Z" fill={A} /></g>
-          <g className="step r"><path d="M84 197 Q85 190 92 190 Q100 190 100 197 Z" fill={A} /></g>
+          <g data-p={STAND}>
+            <g className="step l"><path d="M60 197 Q60 190 68 190 Q75 190 76 197 Z" fill={A} /></g>
+            <g className="step r"><path d="M84 197 Q85 190 92 190 Q100 190 100 197 Z" fill={A} /></g>
+          </g>
+          <g data-p="sit read">
+            <path d="M85 197 Q85 190 92 190 Q100 190 100 197 Z" fill={A} />
+            <path d="M94 197 Q94 190 101 190 Q109 190 109 197 Z" fill={A} />
+          </g>
+        </g>
+        {/* Ном (унших) ба аяга (цай) */}
+        <g data-p="read" filter="url(#asst-rough)" stroke={F} strokeWidth="2" strokeLinejoin="round">
+          <path d="M63 99 L80 103 L97 99 L97 125 L80 129 L63 125 Z" fill={A} />
+          <path d="M80 104 L66 101 L66 122 L80 126 Z M80 104 L94 101 L94 122 L80 126 Z" fill={PAPER} />
+          <path d="M69 108 L77 110 M69 113 L77 115 M83 110 L91 108 M83 115 L91 113" fill="none" strokeWidth="1.2" opacity=".45" />
+        </g>
+        <g data-p="tea" stroke={F} strokeWidth="2.2" strokeLinejoin="round">
+          <rect x="95" y="103" width="12" height="13" rx="2.5" fill={PAPER} />
+          <path d="M107 106 Q112 106 112 110 Q112 114 107 113" fill="none" />
+          <path d="M97 106 L105 106" stroke={A} strokeWidth="2.6" />
+          <g className="steam" fill="none" strokeWidth="1.6" opacity=".55" strokeLinecap="round">
+            <path d="M99 99 Q97 95 99 92 Q101 89 99 86" /><path d="M104 99 Q102 95 104 92 Q106 89 104 86" />
+          </g>
         </g>
 
         {/* Толгой — цагаан, бөөрөнхий дөрвөлжин, гараар зурсан зураасуудтай */}
@@ -106,30 +144,33 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
         <g fill={A} opacity=".22"><ellipse cx="62" cy="72" rx="6" ry="3.4" /><ellipse cx="98" cy="72" rx="6" ry="3.4" /></g>
         {/* Хөмсөг — зузаан, илэрхийлэлтэй */}
         <g stroke={F} strokeWidth="4.6" strokeLinecap="round" fill="none">
-          <g data-p="idle hello listen talk sleep point walk"><path d="M63 47 Q69 42.5 75 45" /><path d="M85 45 Q91 42.5 97 47" /></g>
-          <g data-p="happy cheer"><path d="M63 45 Q69 40 75 43" /><path d="M85 43 Q91 40 97 45" /></g>
-          <g data-p="warn"><path d="M63 43.5 L75 49" /><path d="M97 43.5 L85 49" /></g>
+          <g data-p="idle hello listen talk sleep point walk sit read"><path d="M63 47 Q69 42.5 75 45" /><path d="M85 45 Q91 42.5 97 47" /></g>
+          <g data-p="happy cheer tea stretch"><path d="M63 45 Q69 40 75 43" /><path d="M85 43 Q91 40 97 45" /></g>
+          {/* Санаа зовсон (ууртай биш) — дотор үзүүр нь дээш */}
+          <g data-p="warn facepalm"><path d="M63 47 Q69 45 75 42" /><path d="M85 42 Q91 45 97 47" /></g>
           <g data-p="think"><path d="M63 48 Q69 46.5 75 48" /><path d="M85 44 Q91 39 97 42" /></g>
-          <g data-p="facepalm"><path d="M63 44 Q69 48 75 49" /><path d="M85 49 Q91 48 97 44" /></g>
         </g>
         {/* Нүд — тод, гялбаатай */}
-        <g data-p="idle hello listen think talk warn point walk">
+        <g data-p="idle hello listen think talk warn point walk sit read">
           <g className="look"><g className="blink">
             <ellipse cx="71" cy="60" rx="4.4" ry="5.8" fill={F} /><ellipse cx="89" cy="60" rx="4.4" ry="5.8" fill={F} />
             <circle cx="72.6" cy="57.6" r="1.5" fill="#fff" /><circle cx="90.6" cy="57.6" r="1.5" fill="#fff" />
           </g></g>
         </g>
         <g stroke={F} strokeWidth="3.4" strokeLinecap="round" fill="none">
-          <g data-p="happy cheer"><path d="M66 61 Q71 55 76 61" /><path d="M84 61 Q89 55 94 61" /></g>
-          <g data-p="sleep facepalm"><path d="M66 60 Q71 64.5 76 60" /><path d="M84 60 Q89 64.5 94 60" /></g>
+          <g data-p="happy cheer tea"><path d="M66 61 Q71 55 76 61" /><path d="M84 61 Q89 55 94 61" /></g>
+          <g data-p="sleep facepalm stretch"><path d="M66 60 Q71 64.5 76 60" /><path d="M84 60 Q89 64.5 94 60" /></g>
         </g>
         {/* Ам */}
         <g stroke={F} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-          <path data-p="idle hello listen point walk" d="M70 71 Q80 80 90 71" fill="none" />
+          <path data-p="idle hello listen point walk sit" d="M70 71 Q80 80 90 71" fill="none" />
+          <path data-p="read tea" d="M74 73 Q80 77 86 73" fill="none" />
           <path data-p="think" d="M74 75 Q79 72.5 85 75.5" fill="none" />
           <g data-p="talk"><g className="mt"><ellipse cx="80" cy="74" rx="6.5" ry="5.4" fill={F} stroke="none" /><ellipse cx="80" cy="77" rx="3.6" ry="2" fill={TONGUE} stroke="none" /></g></g>
-          <path data-p="warn" d="M72 75 L88 75" fill="none" />
-          <path data-p="facepalm" d="M71 77 Q75.5 73.5 80 77 Q84.5 80.5 89 77" fill="none" />
+          {/* Анхааруулга — гайхсан жижиг «о»; духаа барих — ичингүйрсэн инээмсэглэл (муухай царайгүй) */}
+          <ellipse data-p="warn" cx="80" cy="75" rx="3.4" ry="4" fill={F} stroke="none" />
+          <path data-p="facepalm" d="M73 75 Q80 79.5 87 75" fill="none" />
+          <ellipse data-p="stretch" cx="80" cy="76" rx="5" ry="6.2" fill={F} stroke="none" />
           <g data-p="happy cheer"><path d="M67 69 Q80 89 93 69 Z" fill={F} strokeWidth="2.2" /><ellipse cx="80" cy="80.5" rx="5.5" ry="3" fill={TONGUE} stroke="none" /></g>
           <ellipse data-p="sleep" cx="80" cy="75" rx="2.8" ry="2.2" fill={F} stroke="none" />
         </g>

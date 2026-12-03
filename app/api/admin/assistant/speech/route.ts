@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
 import { monthlyBudgetOk, recordSpend } from '@/lib/assistant-budget'
 import { assistantLabsFor } from '@/lib/assistant-labs'
+import { speakableText } from '@/lib/speech-text'
 import { speechConfigured, transcribe, synthesize, STT_USD_PER_MIN, TTS_USD_PER_1K_CHARS } from '@/lib/speech'
 
 export const maxDuration = 60
@@ -43,7 +44,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}))
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : ''
     if (!text) return NextResponse.json({ error: 'Унших текст алга' }, { status: 400 })
-    const mp3 = await synthesize(text)
+    // Утас, мөнгө, трак кодыг монгол үгээр (дуу гаргагч тоог буруу уншдаг)
+    const mp3 = await synthesize(speakableText(text))
     await recordSpend(cargoId, (text.length / 1000) * TTS_USD_PER_1K_CHARS)
     return new NextResponse(mp3, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } })
   } catch (e) {

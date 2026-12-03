@@ -1,12 +1,12 @@
 // Админы туслахын дуу: яриаг текст болгох (STT), хариуг уншиж өгөх (TTS) — ElevenLabs (туршилтын үе).
 // STT: Scribe v3 (монгол «mon»). TTS: Eleven v4 (монгол дэмждэг; Flash, Multilingual v2 монгол хэлгүй).
-// Хоолой: ELEVENLABS_VOICE_ID (анхдагч — clone хийсэн «tsetsgee»). Нийлүүлэгч солих бол зөвхөн энэ файл.
+// Хоолой: ELEVENLABS_VOICE_ID (анхдагч — clone хийсэн эрэгтэй «test»). Нийлүүлэгч солих бол зөвхөн энэ файл.
 
 const API = 'https://api.elevenlabs.io/v1'
 const STT_MODEL = 'scribe_v3'
 // eleven_v4: туршилтаар v3-аас 3 дахин хурдан (2.3с vs 6.9с), монгол дуудлага нь тод
 const TTS_MODEL = process.env.ELEVENLABS_TTS_MODEL?.trim() || 'eleven_v4'
-const VOICE_ID = process.env.ELEVENLABS_VOICE_ID?.trim() || 'lNZgnUDCdWkCL0zXj4sp' // tsetsgee (эм, монгол)
+const VOICE_ID = process.env.ELEVENLABS_VOICE_ID?.trim() || 'PxLO9b4y0SB2JeiAQ0IJ' // «test» (эр, монгол) — дүр эрэгтэй
 
 // Зардлын хязгаарт тооцох ойролцоо үнэ: Scribe $0.20/цаг, Eleven v3 ~$0.10 / 1000 тэмдэгт
 export const STT_USD_PER_MIN = 0.2 / 60

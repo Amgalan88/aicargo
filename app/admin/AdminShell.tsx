@@ -9,6 +9,7 @@ import BillingPanel from './BillingPanel'
 import LinkOrderAlert from './LinkOrderAlert'
 import AdminAssistant from './assistant/AdminAssistant'
 import { billingState, GRACE_DAYS } from '@/lib/billing'
+import { DATA_EVENT } from '@/lib/assistant-bus'
 
 function BlockingOverlay({ cargoName, overdueDays, paidUntil }: { cargoName: string; overdueDays: number; paidUntil: string | null }) {
   return (
@@ -72,6 +73,13 @@ function WarningBanner({ cargoName, paidUntil, daysToBlock, onClose }: { cargoNa
 export default function AdminShell({ children, cargoName, logoUrl, cargoSlug, hasGroup, paidUntil, batchEnabled, onboarding, isStaffAdmin, linkOrders, dispatchEnabled, promoEnabled, assistant, myCargos }: { children: React.ReactNode; myCargos?: { id: number; name: string; slug: string; home: boolean }[]; assistant?: { userId: number; isOwner: boolean; ai: boolean; labs: boolean } | null; linkOrders?: boolean; dispatchEnabled?: boolean; promoEnabled?: boolean; cargoName?: string; logoUrl?: string; cargoSlug?: string; hasGroup?: boolean; paidUntil?: string | null; batchEnabled?: boolean; onboarding?: OnboardingState | null; isStaffAdmin?: boolean }) {
   const router = useRouter()
   const [warningDismissed, setWarningDismissed] = useState(false)
+  // Туслах өгөгдөл өөрчилмөгц хуудсыг дахин ачаална (key солигдоход хуудас бүр өгөгдлөө шинээр татна)
+  const [dataVersion, setDataVersion] = useState(0)
+  useEffect(() => {
+    const bump = () => setDataVersion(v => v + 1)
+    window.addEventListener(DATA_EVENT, bump)
+    return () => window.removeEventListener(DATA_EVENT, bump)
+  }, [])
 
   useEffect(() => {
     const orig = window.fetch
@@ -92,7 +100,7 @@ export default function AdminShell({ children, cargoName, logoUrl, cargoSlug, ha
     <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
       <AdminNav cargoName={cargoName} logoUrl={logoUrl} cargoSlug={cargoSlug} hasGroup={hasGroup} paidUntil={paidUntil} batchEnabled={batchEnabled} isStaffAdmin={isStaffAdmin} linkOrders={linkOrders} dispatchEnabled={dispatchEnabled} promoEnabled={promoEnabled} myCargos={myCargos} />
       {onboarding && <OnboardingCard state={onboarding} cargoSlug={cargoSlug} batchEnabled={batchEnabled} />}
-      <div className="admin-content" style={{ minHeight: 'calc(100vh - 96px)' }}>
+      <div key={dataVersion} className="admin-content" style={{ minHeight: 'calc(100vh - 96px)' }}>
         {children}
       </div>
       {isBlocked && <BlockingOverlay cargoName={cargoName ?? ''} overdueDays={bill!.overdueDays} paidUntil={paidUntil ?? null} />}

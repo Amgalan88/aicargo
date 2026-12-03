@@ -9,7 +9,7 @@ import AssistantCharacter, { type AssistantPose } from './AssistantCharacter'
 import PlanCard, { toPlan, rowReady, rowPrice, ACTION_LABEL, type Plan, type EditRow } from './PlanCard'
 import { compressImage, micSupported, startRecording, SILENT_WAV, type AttachedImage, type Recording } from './media'
 import { pageHelp } from '@/lib/assistant-pages'
-import { ASSISTANT_EVENT, type AssistantSignal } from '@/lib/assistant-bus'
+import { ASSISTANT_EVENT, notifyDataChanged, type AssistantSignal } from '@/lib/assistant-bus'
 import type { AssistantItem } from '@/lib/assistant'
 import type { LabelAction, PlanRow } from '@/lib/assistant-vision'
 
@@ -46,9 +46,11 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   const pathname = usePathname()
   const storeKey = `aicargo-asst-${userId}`
   const [ready, setReady] = useState(false)
+  const openRef = useRef(false)
   const [prefs, setPrefs] = useState<Prefs>({})
   const prefsRef = useRef<Prefs>({})
   const [open, setOpen] = useState(false)
+  openRef.current = open
   const [forceShow, setForceShow] = useState(false)
   const [pose, setPose] = useState<AssistantPose>('idle')
   const [msg, setMsg] = useState<Msg | null>(null)
@@ -404,6 +406,8 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       text = 'Интернэт холболтоо шалгаад дахин оролдоно уу.'; warn = true
     }
     setBusy(false)
+    // Өгөгдөл өөрчлөгдсөн бол нээлттэй хуудас, цэсний тоо шууд шинэчлэгдэнэ (refresh хэрэггүй)
+    if (!warn) notifyDataChanged()
     // AI дараагийн асуултад «сая олгосноо буцаа» гэх мэтийг ойлгохын тулд хийсэн үйлдлээ санана
     remember(`[Карт дээр «${ACTION_LABEL[plan.action]}» дарав]`, `${text}\nКод: ${rows.map(r => r.trackCode).join(', ')}`)
     // Амжилттай бол гараа өргөөд үсэрнэ, бүтэлгүй бол духаа барина
@@ -605,15 +609,49 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     return () => window.removeEventListener(ASSISTANT_EVENT, onSignal)
   })
 
-  // Хаалттай, сул үед хааяа гараа даллана
+  // Санаачлага: админ хуудас нээхэд тухайн ажилд тус болох санал (жш олгох хуудсанд — удаан аваагүй ачаа).
+  // Санал бүр өдөрт нэг л удаа, өдөрт нийт 3-аас ихгүй; ярилцаж байхад, чимээгүй/унтсан/нуусан үед гаргахгүй.
   useEffect(() => {
-    if (open || prefs.quiet || prefs.sleep || prefs.hidden || rec !== 'idle') return
-    const id = setInterval(() => {
-      setPose(p => (p === 'idle' ? 'hello' : p))
-      setTimeout(() => setPose(p => (p === 'hello' ? 'idle' : p)), 1600)
-    }, 15000)
-    return () => clearInterval(id)
-  }, [open, prefs.quiet, prefs.sleep, prefs.hidden, rec])
+    if (!ready || open || prefs.quiet || prefs.sleep || prefs.hidden) return
+    const key = `aicargo-asst-nudge-${userId}`
+    let seen: { day: string; ids: string[] } = { day: todayUB(), ids: [] }
+    try { const s = JSON.parse(localStorage.getItem(key) || 'null'); if (s?.day === todayUB()) seen = s } catch {}
+    if (seen.ids.length >= 3) return
+    let cancelled = false
+    const t = setTimeout(async () => {
+      const d = await fetch(`/api/admin/assistant/nudge?page=${encodeURIComponent(pathname)}`).then(r => (r.ok ? r.json() : null)).catch(() => null)
+      const n: { id: string; text: string; ask?: string; quick?: QuickKey } | null = d?.nudge ?? null
+      if (cancelled || !n || seen.ids.includes(n.id) || openRef.current) return
+      try { localStorage.setItem(key, JSON.stringify({ day: seen.day, ids: [...seen.ids, n.id] })) } catch {}
+      speak({
+        text: n.text,
+        actions: [
+          { label: 'Тийм', run: () => (n.quick ? void ask(n.quick) : n.ask ? void askAI(n.ask) : close()) },
+          { label: 'Дараа', run: close },
+        ],
+      }, 'point')
+    }, 2500)
+    return () => { cancelled = true; clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, ready, prefs.quiet, prefs.sleep, prefs.hidden])
+
+  // Сул үедээ амьд хүн шиг: хааяа сууна, ном уншина, цай ууна, суниана, гараа даллана.
+  // Хаалттай, сонсоогүй, унтаагүй үед л; 20–40 сек тутамд нэг үйлдэл, 7–14 сек үргэлжилнэ.
+  useEffect(() => {
+    if (open || prefs.quiet || prefs.sleep || prefs.hidden || rec !== 'idle' || drag) return
+    const IDLE: AssistantPose[] = ['sit', 'read', 'tea', 'stretch', 'hello', 'read', 'sit']
+    let t1: ReturnType<typeof setTimeout>, t2: ReturnType<typeof setTimeout>
+    const next = () => {
+      t1 = setTimeout(() => {
+        if (document.hidden) return next()
+        const act = IDLE[Math.floor(Math.random() * IDLE.length)]
+        setPose(p => (p === 'idle' ? act : p))
+        t2 = setTimeout(() => { setPose(p => (p === act ? 'idle' : p)); next() }, act === 'hello' ? 1600 : 7000 + Math.random() * 7000)
+      }, 20000 + Math.random() * 20000)
+    }
+    next()
+    return () => { clearTimeout(t1); clearTimeout(t2); setPose(p => (['sit', 'read', 'tea', 'stretch'].includes(p) ? 'idle' : p)) }
+  }, [open, prefs.quiet, prefs.sleep, prefs.hidden, rec, drag])
 
   // Цэвэрлэгээ: бичлэг, дуу, зургийн URL
   useEffect(() => () => {
