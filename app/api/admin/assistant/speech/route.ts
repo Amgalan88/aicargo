@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
 import { monthlyBudgetOk, recordSpend } from '@/lib/assistant-budget'
+import { assistantLabsFor } from '@/lib/assistant-labs'
 import { speechConfigured, transcribe, synthesize, STT_USD_PER_MIN, TTS_USD_PER_1K_CHARS } from '@/lib/speech'
 
 export const maxDuration = 60
@@ -18,8 +19,9 @@ export async function POST(req: NextRequest) {
   if (admin.role !== 'ADMIN' || !admin.cargoId) return forbidden()
   const cargoId = admin.cargoId
 
-  const cargo = await prisma.cargo.findUnique({ where: { id: cargoId }, select: { assistantEnabled: true } })
+  const cargo = await prisma.cargo.findUnique({ where: { id: cargoId }, select: { assistantEnabled: true, slug: true } })
   if (!cargo?.assistantEnabled) return NextResponse.json({ error: 'Туслах унтраалттай байна' }, { status: 403 })
+  if (!assistantLabsFor(cargo.slug)) return NextResponse.json({ error: 'Энэ боломж танай каргод хараахан нээгдээгүй байна' }, { status: 403 })
   if (!speechConfigured()) return NextResponse.json({ error: 'Дуу одоохондоо холбогдоогүй байна' }, { status: 503 })
   if (!(await monthlyBudgetOk(cargoId))) return NextResponse.json({ error: 'Энэ сарын AI-ийн эрх дууслаа' }, { status: 429 })
 

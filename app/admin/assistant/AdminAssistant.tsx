@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { usePathname } from 'next/navigation'
 import { ArrowRight, Camera, Mic, MoreHorizontal, Square, Volume2, X } from 'lucide-react'
 import AssistantCharacter, { type AssistantPose } from './AssistantCharacter'
-import PlanCard, { toPlan, rowReady, rowPrice, type Plan, type EditRow } from './PlanCard'
+import PlanCard, { toPlan, rowReady, rowPrice, ACTION_LABEL, type Plan, type EditRow } from './PlanCard'
 import { compressImage, micSupported, startRecording, SILENT_WAV, type AttachedImage, type Recording } from './media'
 import { pageHelp } from '@/lib/assistant-pages'
 import { ASSISTANT_EVENT, type AssistantSignal } from '@/lib/assistant-bus'
@@ -40,7 +40,8 @@ function readPrefs(key: string): Prefs {
 const todayUB = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
 
-export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { userId: number; isOwner: boolean; cargoName: string; ai: boolean }) {
+// labs: туршилтын боломжууд (зураг, дуу, ачааны үйлдэл) энэ каргод нээлттэй эсэх (lib/assistant-labs)
+export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = false }: { userId: number; isOwner: boolean; cargoName: string; ai: boolean; labs?: boolean }) {
   const pathname = usePathname()
   const storeKey = `aicargo-asst-${userId}`
   const [ready, setReady] = useState(false)
@@ -76,11 +77,12 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
   const dragged = useRef(false)
   const imgsRef = useRef<AttachedImage[]>([])
   imgsRef.current = imgs
-  const canMic = ai && micSupported()
+  const vision = ai && labs
+  const canMic = vision && micSupported()
 
   const intro = [
     { title: 'Сайн байна уу! Би танай каргоны AI туслах.', lines: [isOwner ? `${cargoName ? cargoName + ' — ' : ''}таны болон ажилтнуудын админы ажлыг хөнгөвчлөхөөр ирлээ.` : 'Таны өдөр тутмын ажлыг хөнгөвчлөхөөр ирлээ.'] },
-    { title: 'Би юу чадах вэ', lines: ['Өнөөдөр хэдэн ачаа ирж, олгосныг хэлнэ', 'Удаан аваагүй ачаа, хамгийн их төлсөн хэрэглэгчдийг гаргана', 'Хуудас бүрийг яаж ашиглахыг тайлбарлана', 'Бүртгэлийн алдааг анхааруулна', ...(ai ? ['Шошгоны зургаас ачааг Эрээнд оруулж, Ирсэн болгоно — таны зөвшөөрлөөр', 'Бусад асуултад ч хариулна, латинаар бичсэн ч ойлгоно'] : [])] },
+    { title: 'Би юу чадах вэ', lines: ['Өнөөдөр хэдэн ачаа ирж, олгосныг хэлнэ', 'Удаан аваагүй ачаа, хамгийн их төлсөн хэрэглэгчдийг гаргана', 'Хуудас бүрийг яаж ашиглахыг тайлбарлана', 'Бүртгэлийн алдааг анхааруулна', ...(vision ? ['Ачааг Эрээнд оруулах, Ирсэн болгох, олгох, үнэ засах, устгах, буцаах — таны зөвшөөрлөөр'] : []), ...(ai ? ['Бусад асуултад ч хариулна, латинаар бичсэн ч ойлгоно'] : [])] },
     { title: 'Миний дүрэм', lines: ['Зөвхөн танай каргоны мэдээллийг харна', 'Таны зөвшөөрөлгүйгээр юуг ч өөрчлөхгүй', 'Мэдэхгүй зүйлээ мэдэхгүй гэнэ'] },
     { title: 'Надтай ингэж харилцана', lines: ['Над дээр дарж асуултаа сонгоно', ...(canMic ? ['Микрофон дээр дараад ярина, «Сонсох» дарвал хариугаа уншина'] : []), 'Намайг чирээд дэлгэцийн хүссэн газраа тавина', '«Унт» гэвэл унтана, дарвал сэрнэ', '«Нуугд» гэвэл буланд жижиг товч үлдэнэ', ...(isOwner ? ['Тохиргоо → «AI туслах»-аас бүх админд унтрааж болно'] : [])] },
   ]
@@ -178,7 +180,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
   function command(raw: string) {
     const t = raw.trim().toLowerCase()
     // Зураг хавсаргасан бол тушаал (Эрээнд оруул / Ирсэн болго, үнэ) зурагтай хамт явна
-    if (imgsRef.current.length && ai) return void readImages(raw.trim())
+    if (imgsRef.current.length && vision) return void readImages(raw.trim())
     if (!t) return
     // Командууд зөвхөн богино бичвэрт (жш «унтаарай»); урт өгүүлбэр асуулт болж AI руу явна
     const short = t.length <= 16
@@ -214,7 +216,11 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
       const data = await res.json().catch(() => ({}))
       if (res.ok && data.text) {
         history.current = [...history.current, { q: question, a: data.text }].slice(-3)
-        next = { q: question, text: data.text, ...(data.remaining != null && data.remaining <= 5 ? { note: `Өнөөдөр ${data.remaining} асуулт үлдлээ.` } : {}) }
+        const note = data.remaining != null && data.remaining <= 5 ? `Өнөөдөр ${data.remaining} асуулт үлдлээ.` : undefined
+        // AI төлөв солих карт бэлдсэн бол зурагтай ижил картаар баталгаажуулна
+        next = data.plan?.rows?.length
+          ? { q: question, text: data.text, plan: toPlan(data.plan.action, data.plan.rows), note }
+          : { q: question, text: data.text, note }
       } else next = { q: question, text: data.error || 'Алдаа гарлаа. Дахин оролдоно уу.' }
     } catch {
       next = { q: question, text: 'Интернэт холболтоо шалгаад дахин оролдоно уу.' }
@@ -241,7 +247,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
     const plan = toPlan(action, rows)
     const n = plan.rows.filter(r => rowReady(r, action)).length
     const text = rows.length
-      ? `${rows.length} шошго уншлаа, ${n} нь бэлэн. Шалгаад ${action === 'ereen' ? '«Эрээнд оруулах»' : '«Ирсэн болгох»'} дарна уу.`
+      ? `${rows.length} шошго уншлаа, ${n} нь бэлэн. Шалгаад «${ACTION_LABEL[action]}» дарна уу.`
       : 'Зурагнаас трак код олдсонгүй. Илүү ойроос, тод зураг авна уу.'
     return { q, text, plan: rows.length ? plan : undefined, note }
   }
@@ -322,19 +328,54 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
           if (d.alreadyArrivedCount) text += `\n${d.alreadyArrivedCount} нь аль хэдийн ирсэн тул хөндөөгүй.`
           if (d.ownerChangeCount) text += `\n${d.ownerChangeCount} ачааны эзэн шошгоны утсаар тогтов.`
         }
+      } else if (plan.action === 'handover') {
+        // Утас бүрт баримт, урамшуулал — олголтын хуудастай ижил API (нэг товч = нэг requestKey)
+        const res = await fetch('/api/admin/handover', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shipmentIds: rows.map(r => r.id), requestKey: crypto.randomUUID() }),
+        })
+        const d = await res.json().catch(() => ({}))
+        if (!res.ok) { text = d.error || 'Олгож чадсангүй.'; warn = true }
+        else {
+          const total = (d.receipts ?? []).reduce((s: number, r: { grossMnt?: number }) => s + (r.grossMnt ?? 0), 0)
+          text = `✓ ${d.count} ачаа олголоо.${total > 0 ? ` Нийт ₮${Math.round(total).toLocaleString('en-US')}.` : ''}`
+        }
+      } else if (plan.action === 'delete') {
+        // Бүртгүүлсэн — нэг дор; Эрээнд — нэг нэгээр (хэрэглэгч бүртгүүлсэн бол «Бүртгүүлсэн» болж үлдэнэ)
+        let done = 0
+        const fails: string[] = []
+        const reg = rows.filter(r => r.status === 'REGISTERED')
+        if (reg.length) {
+          const res = await fetch('/api/admin/registered', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: reg.map(r => r.id) }) }).catch(() => null)
+          const d = await res?.json().catch(() => ({}))
+          if (res?.ok) done += d.count ?? 0
+          else fails.push(`Бүртгүүлсэн: ${d?.error || 'алдаа'}`)
+        }
+        for (const r of rows.filter(x => x.status === 'EREEN_ARRIVED')) {
+          const res = await fetch('/api/admin/ereen/recent', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id }) }).catch(() => null)
+          const d = await res?.json().catch(() => ({}))
+          if (res?.ok) done++
+          else fails.push(`${r.trackCode}: ${d?.error || 'алдаа'}`)
+        }
+        text = done ? `✓ ${done} ачаа устгалаа.` : 'Устгаж чадсангүй.'
+        if (fails.length) { text += `\n${fails.slice(0, 5).join('\n')}`; warn = !done }
       } else {
+        // Нэг нэгээр: Ирсэн болгох, үнэ засах, буцаах
         let done = 0
         const fails: string[] = []
         for (const r of rows) {
-          const res = await fetch('/api/admin/arrived', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ trackCode: r.trackCode, adminPrice: rowPrice(r), ...(r.phoneEdit ? { phone: r.phoneEdit } : {}), via: 'assistant' }),
-          }).catch(() => null)
+          const req: [string, RequestInit] =
+            plan.action === 'arrived' ? ['/api/admin/arrived', { method: 'POST', body: JSON.stringify({ trackCode: r.trackCode, adminPrice: rowPrice(r), ...(r.phoneEdit ? { phone: r.phoneEdit } : {}), via: 'assistant' }) }]
+            : plan.action === 'price' ? ['/api/admin/arrived', { method: 'PATCH', body: JSON.stringify({ id: r.id, adminPrice: rowPrice(r) }) }]
+            : r.status === 'PICKED_UP' ? ['/api/admin/history', { method: 'PATCH', body: JSON.stringify({ id: r.id }) }]
+            : ['/api/admin/arrived', { method: 'DELETE', body: JSON.stringify({ id: r.id }) }]
+          const res = await fetch(req[0], { ...req[1], headers: { 'Content-Type': 'application/json' } }).catch(() => null)
           const d = await res?.json().catch(() => ({}))
           if (res?.ok && !d?.alreadyArrived) done++
           else fails.push(`${r.trackCode}: ${d?.warning || d?.error || 'алдаа'}`)
         }
-        text = done ? `✓ ${done} ачаа Ирсэн боллоо.` : 'Ирсэн болгож чадсангүй.'
+        const verb = plan.action === 'arrived' ? 'Ирсэн боллоо' : plan.action === 'price' ? 'үнэ засагдлаа' : 'буцлаа'
+        text = done ? `✓ ${done} ачаа ${verb}.` : `${ACTION_LABEL[plan.action]} амжилтгүй.`
         if (fails.length) { text += `\n${fails.slice(0, 5).join('\n')}`; warn = !done }
       }
     } catch {
@@ -551,7 +592,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
       {open && (
         <div className="asst-bubble" style={bubbleStyle} data-bare={!introStep && !msg ? 'true' : undefined} data-warn={msg?.warn ? 'true' : undefined} role="dialog" aria-label="Туслах"
           onKeyDown={e => { if (e.key === 'Escape') close() }}
-          onDragOver={e => { if (ai) e.preventDefault() }} onDrop={e => { if (!ai) return; e.preventDefault(); void addFiles(e.dataTransfer.files) }}>
+          onDragOver={e => { if (vision) e.preventDefault() }} onDrop={e => { if (!vision) return; e.preventDefault(); void addFiles(e.dataTransfer.files) }}>
           {(introStep || msg) && (
           <div className="asst-head">
             <b>Туслах</b>
@@ -617,14 +658,14 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai }: { use
                 </div>
               ) : null}
               <form className="asst-ask" onSubmit={e => { e.preventDefault(); setMenu(false); command(input); setInput('') }}>
-                {ai && (
+                {vision && (
                   <>
                     <button type="button" className="asst-cam" onClick={() => fileRef.current?.click()} aria-label="Шошгоны зураг нэмэх" title="Шошгоны зураг (Эрээнд оруулах, Ирсэн болгох)"><Camera size={17} /></button>
                     <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files) void addFiles(e.target.files); e.target.value = '' }} />
                   </>
                 )}
                 <input id="asst-input" ref={inputRef} value={input} onChange={e => setInput(e.target.value)}
-                  onPaste={e => { const f = Array.from(e.clipboardData.files); if (ai && f.length) { e.preventDefault(); void addFiles(f) } }}
+                  onPaste={e => { const f = Array.from(e.clipboardData.files); if (vision && f.length) { e.preventDefault(); void addFiles(f) } }}
                   placeholder={imgs.length ? 'жш: Ирсэн болго, үнэ 2500' : ai ? 'Юу ч асуугаарай…' : 'Асуулт эсвэл команд…'} autoComplete="off" aria-label="Асуулт эсвэл команд" />
                 <button type="button" className="asst-more" data-on={menu ? 'true' : undefined} onClick={() => setMenu(m => !m)} aria-label="Бусад" aria-expanded={menu} title="Бэлэн асуулт, тохиргоо"><MoreHorizontal size={17} /></button>
                 <button type="submit" className="asst-send" aria-label="Илгээх"><ArrowRight size={16} /></button>

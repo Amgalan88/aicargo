@@ -6,6 +6,8 @@ import { getAnthropic } from '@/lib/anthropic'
 import { getLoyaltyConfig } from '@/lib/loyalty'
 import { askAssistant } from '@/lib/assistant-ai'
 import { recordSpend, reserveQuestion } from '@/lib/assistant-budget'
+import { planLabels } from '@/lib/assistant-vision'
+import { assistantLabsFor } from '@/lib/assistant-labs'
 
 export const maxDuration = 60
 
@@ -27,7 +29,7 @@ export async function POST(req: NextRequest) {
 
   const cargo = await prisma.cargo.findUnique({
     where: { id: cargoId },
-    select: { name: true, assistantEnabled: true, linkOrdersEnabled: true, promoEnabled: true, dispatchEnabled: true, batchEnabled: true },
+    select: { name: true, slug: true, assistantEnabled: true, linkOrdersEnabled: true, promoEnabled: true, dispatchEnabled: true, batchEnabled: true },
   })
   if (!cargo?.assistantEnabled) return NextResponse.json({ error: 'Туслах унтраалттай байна' }, { status: 403 })
   const client = getAnthropic()
@@ -42,9 +44,22 @@ export async function POST(req: NextRequest) {
       question, history, page,
       cargo: { name: cargo.name, linkOrders: cargo.linkOrdersEnabled, promo: cargo.promoEnabled, dispatch: cargo.dispatchEnabled, batch: cargo.batchEnabled, loyalty: loyalty.vipEnabled || loyalty.pointsEnabled },
       admin: { name: admin.name, isOwner: !admin.isStaffAdmin },
+      labs: assistantLabsFor(cargo.slug),
     })
     await recordSpend(cargoId, r.usd)
     console.log(JSON.stringify({ assistant: 'ask', cargoId, userId: admin.userId, steps: r.steps, tools: r.tools, ...r.usage, usd: Number(r.usd.toFixed(5)) }))
+    // AI төлөв солих санал болгосон бол DB-тэй тулгаж карт бэлдэнэ (хадгалахыг админ картаар хийнэ)
+    if (r.proposal) {
+      const p = r.proposal
+      const rows = await planLabels(cargoId, p.action, p.items.map(i => ({ image: 0, trackCode: i.trackCode, phone: i.phone })), null, [])
+      // Үнэ: Ирсэн болгох, үнэ засах — админы хэлсэн үнэ (үнэ засахад хэлээгүй бол одоогийнх хэвээр)
+      rows.forEach((row, i) => {
+        const said = p.items[i]?.price ?? null
+        if (p.action === 'arrived') row.price = said
+        else if (p.action === 'price' && said != null) row.price = said
+      })
+      return NextResponse.json({ text: r.text, remaining: slot.remaining, plan: { action: p.action, rows } })
+    }
     return NextResponse.json({ text: r.text, remaining: slot.remaining })
   } catch (e) {
     console.error('[assistant-ask]', e)

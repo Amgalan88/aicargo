@@ -69,7 +69,7 @@ function WarningBanner({ cargoName, paidUntil, daysToBlock, onClose }: { cargoNa
   )
 }
 
-export default function AdminShell({ children, cargoName, logoUrl, cargoSlug, hasGroup, paidUntil, batchEnabled, onboarding, isStaffAdmin, linkOrders, dispatchEnabled, promoEnabled, assistant, myCargos }: { children: React.ReactNode; myCargos?: { id: number; name: string; slug: string; home: boolean }[]; assistant?: { userId: number; isOwner: boolean; ai: boolean } | null; linkOrders?: boolean; dispatchEnabled?: boolean; promoEnabled?: boolean; cargoName?: string; logoUrl?: string; cargoSlug?: string; hasGroup?: boolean; paidUntil?: string | null; batchEnabled?: boolean; onboarding?: OnboardingState | null; isStaffAdmin?: boolean }) {
+export default function AdminShell({ children, cargoName, logoUrl, cargoSlug, hasGroup, paidUntil, batchEnabled, onboarding, isStaffAdmin, linkOrders, dispatchEnabled, promoEnabled, assistant, myCargos }: { children: React.ReactNode; myCargos?: { id: number; name: string; slug: string; home: boolean }[]; assistant?: { userId: number; isOwner: boolean; ai: boolean; labs: boolean } | null; linkOrders?: boolean; dispatchEnabled?: boolean; promoEnabled?: boolean; cargoName?: string; logoUrl?: string; cargoSlug?: string; hasGroup?: boolean; paidUntil?: string | null; batchEnabled?: boolean; onboarding?: OnboardingState | null; isStaffAdmin?: boolean }) {
   const router = useRouter()
   const [warningDismissed, setWarningDismissed] = useState(false)
 
@@ -101,7 +101,7 @@ export default function AdminShell({ children, cargoName, logoUrl, cargoSlug, ha
       )}
       <SuperAnnouncementModal />
       {linkOrders && <LinkOrderAlert />}
-      {assistant && !isBlocked && <AdminAssistant userId={assistant.userId} isOwner={assistant.isOwner} ai={assistant.ai} cargoName={cargoName ?? ''} />}
+      {assistant && !isBlocked && <AdminAssistant userId={assistant.userId} isOwner={assistant.isOwner} ai={assistant.ai} labs={assistant.labs} cargoName={cargoName ?? ''} />}
     </div>
   )
 }

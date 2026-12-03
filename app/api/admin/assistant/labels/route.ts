@@ -9,6 +9,7 @@ import { recordSpend, reserveQuestion } from '@/lib/assistant-budget'
 import { readLabels, planLabels, IMAGE_TYPES, type VisionImage, type LabelAction } from '@/lib/assistant-vision'
 import { cargoAddresses } from '@/lib/ereen-address'
 import { parsePhone } from '@/lib/phone'
+import { assistantLabsFor } from '@/lib/assistant-labs'
 
 export const maxDuration = 60
 
@@ -20,6 +21,9 @@ export async function POST(req: NextRequest) {
   if (!admin) return unauthorized()
   if (admin.role !== 'ADMIN' || !admin.cargoId) return forbidden()
   const cargoId = admin.cargoId
+
+  const labCargo = await prisma.cargo.findUnique({ where: { id: cargoId }, select: { slug: true } })
+  if (!assistantLabsFor(labCargo?.slug)) return NextResponse.json({ error: 'Энэ боломж танай каргод хараахан нээгдээгүй байна' }, { status: 403 })
 
   const body = await req.json().catch(() => ({}))
   const forced: LabelAction | null = body.action === 'ereen' || body.action === 'arrived' ? body.action : null

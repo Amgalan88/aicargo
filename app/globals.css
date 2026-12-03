@@ -2812,6 +2812,7 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .asst-plan-edit input { flex: 1 1 110px; min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; padding: 4px 8px; }
 .asst-plan-edit input:focus { outline: none; border-color: var(--accent); }
 .asst-owner { color: var(--muted); }
+.asst-plan-price { margin-left: auto; font-variant-numeric: tabular-nums; }
 .asst-plan-warn { color: var(--accent); }
 .asst-btn svg { width: 100%; display: block; overflow: visible; }
 .asst-btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; border-radius: 14px; }

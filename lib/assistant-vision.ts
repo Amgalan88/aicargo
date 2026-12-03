@@ -1,6 +1,6 @@
-// Админы туслах: ачааны шошгоны зурагнаас трак код, монгол утас уншиж Эрээн / Ирсэн бүртгэлийн
-// төлөвлөгөө бэлдэнэ. AI зөвхөн уншина — DB-д юу ч бичихгүй. Админ картан дээр «Эрээнд оруулах» /
-// «Ирсэн болгох» дармагц одоо байгаа API (bulk-import, arrived) бүх хамгаалалттайгаа хадгална.
+// Админы туслах: ачааны үйлдлийн карт. Шошгоны зурагнаас (Эрээн / Ирсэн) эсвэл чатын AI-ийн олсон кодоор
+// юу болохыг урьдчилан харуулна. AI, энэ файл DB-д юу ч бичихгүй — админ картан дээр дармагц клиент
+// одоо байгаа API-аар (bulk-import, arrived, handover, registered, ereen/recent, history) хадгална.
 import type Anthropic from '@anthropic-ai/sdk'
 import { ADMIN_AI_MODEL } from './anthropic'
 import { usageUsd } from './assistant-budget'
@@ -8,13 +8,18 @@ import { parseTrackCode, parseArrivedCode } from './track-code'
 import { parsePhone } from './phone'
 import { prisma } from './prisma'
 
-export type LabelAction = 'ereen' | 'arrived'
+// ereen → Эрээнд, arrived → Ирсэн, handover → Олгох, price → үнэ засах, delete → устгах (Бүртгүүлсэн/Эрээнд),
+// revert → нэг алхам буцаах (Ирсэн → Эрээнд/Бүртгүүлсэн, Олгосон → Ирсэн)
+export const ACTIONS = ['ereen', 'arrived', 'handover', 'price', 'delete', 'revert'] as const
+export type LabelAction = (typeof ACTIONS)[number]
+export const isAction = (v: unknown): v is LabelAction => ACTIONS.includes(v as LabelAction)
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 export type VisionImage = { mediaType: (typeof IMAGE_TYPES)[number]; data: string }
 type Read = { image: number; trackCode: string; phone: string }
 
 export type PlanRow = {
-  image: number            // аль зураг (1-ээс)
+  id: number | null        // ачааны id (системд байвал)
+  image: number            // аль зураг (1-ээс), чатаас бол 0
   trackCode: string        // цэвэрлэсэн код ('' = уншиж чадаагүй)
   read: string             // AI уншсан түүхий код
   phone: string            // илгээх утас. Бүртгэлтэй эзэнтэй ачаанд хоосон — эзнийг AI-ийн уншсанаар солихгүй
@@ -90,7 +95,8 @@ const STATUS_MN: Record<string, string> = { REGISTERED: 'Бүртгүүлсэн'
 /** Уншсан мөрүүдийг энэ каргоны DB-тэй тулгаж, юу болохыг урьдчилан харуулна. DB-д бичихгүй. */
 export async function planLabels(cargoId: number, action: LabelAction, labels: Read[], price: number | null, ignorePhones: string[]): Promise<PlanRow[]> {
   const ignore = new Set(ignorePhones)
-  const parse = action === 'arrived' ? parseArrivedCode : parseTrackCode
+  // Эрээн — заавал жинхэнэ шуудангийн код; бусад нь системд байгаа кодыг (чөлөөт текст ч байж болно) олно
+  const parse = action === 'ereen' ? parseTrackCode : parseArrivedCode
   const rows = labels.map(l => {
     const read = String(l.trackCode ?? '').trim().slice(0, 80)
     const p = parsePhone(l.phone)
@@ -100,14 +106,15 @@ export async function planLabels(cargoId: number, action: LabelAction, labels: R
   const existing = codes.length
     ? await prisma.shipment.findMany({
         where: { cargoId, trackCode: { in: codes } },
-        select: { trackCode: true, status: true, phone: true, userId: true, user: { select: { name: true, phone: true } } },
+        select: { id: true, trackCode: true, status: true, phone: true, userId: true, adminPrice: true, ereenArrivedAt: true, receiptId: true, user: { select: { name: true, phone: true } } },
       })
     : []
   const byCode = new Map(existing.map(s => [s.trackCode, s]))
   const seen = new Set<string>()
+  const creates = action === 'ereen' || action === 'arrived'
 
-  return rows.map(r => {
-    const base = { image: r.image, trackCode: r.code, read: r.read, price: action === 'arrived' ? price : null, needPhone: false }
+  return rows.map((r): PlanRow => {
+    const base = { id: null, image: r.image, trackCode: r.code, read: r.read, price: action === 'arrived' ? price : null, needPhone: false }
     if (!r.code) {
       return { ...base, phone: r.phone, owner: null, status: null, ok: false, warn: r.read ? `«${r.read}» трак код биш байна` : 'Трак код уншигдсангүй' }
     }
@@ -118,15 +125,36 @@ export async function planLabels(cargoId: number, action: LabelAction, labels: R
     const ownerPhone = ex?.user?.phone || ex?.phone || null
     const owner = ex?.user ? `${ex.user.name} · ${ex.user.phone}` : ex?.phone || null
     const status = ex?.status ?? null
-    const row = { ...base, owner, status, phone: ownerPhone ? '' : r.phone }
-    const ownerNote = ownerPhone && r.phone && r.phone !== ownerPhone ? `Шошгон дээр ${r.phone} — бүртгэлтэй эзэн хэвээр үлдэнэ` : null
+    const current = ex?.adminPrice != null ? Number(ex.adminPrice) : null
+    const row = { ...base, id: ex?.id ?? null, owner, status, phone: creates && !ownerPhone ? r.phone : '' }
+    if (!creates && !ex) return { ...row, ok: false, warn: 'Энэ каргод ийм ачаа олдсонгүй' }
+    const st = status ? STATUS_MN[status] : ''
 
-    if (status === 'ARRIVED' || status === 'PICKED_UP') return { ...row, ok: false, warn: `Аль хэдийн ${STATUS_MN[status]} — хөндөхгүй` }
-    if (action === 'ereen') {
-      if (status === 'EREEN_ARRIVED') return { ...row, ok: false, warn: 'Аль хэдийн Эрээнд байна' }
-      return { ...row, ok: true, warn: ownerNote }
+    switch (action) {
+      case 'ereen':
+      case 'arrived': {
+        const ownerNote = ownerPhone && r.phone && r.phone !== ownerPhone ? `Шошгон дээр ${r.phone} — бүртгэлтэй эзэн хэвээр үлдэнэ` : null
+        if (status === 'ARRIVED' || status === 'PICKED_UP') return { ...row, ok: false, warn: `Аль хэдийн ${st} — хөндөхгүй` }
+        if (action === 'ereen') {
+          if (status === 'EREEN_ARRIVED') return { ...row, ok: false, warn: 'Аль хэдийн Эрээнд байна' }
+          return { ...row, ok: true, warn: ownerNote }
+        }
+        if (!ownerPhone && !r.phone) return { ...row, ok: false, needPhone: true, warn: 'Утас олдсонгүй — утсыг бичнэ үү' }
+        return { ...row, ok: true, warn: ownerNote }
+      }
+      case 'handover':
+        if (status !== 'ARRIVED') return { ...row, price: current, ok: false, warn: `${st} — зөвхөн Ирсэн ачааг олгоно` }
+        return { ...row, price: current, ok: true, warn: current == null ? 'Үнэгүй байна' : null }
+      case 'price':
+        return { ...row, price: price ?? current, ok: true, warn: status === 'PICKED_UP' ? 'Олгосон ачаа — урамшууллын оноо зөрүүгээр засагдана' : null }
+      case 'delete':
+        if (status === 'REGISTERED') return { ...row, ok: true, warn: null }
+        if (status === 'EREEN_ARRIVED') return { ...row, ok: true, warn: ex!.userId ? 'Хэрэглэгч бүртгүүлсэн тул «Бүртгүүлсэн» болж үлдэнэ' : null }
+        return { ...row, ok: false, warn: status === 'ARRIVED' ? 'Ирсэн ачааг устгахгүй — «буцаа» гэж хэлнэ үү' : 'Олгосон ачааг устгахгүй' }
+      case 'revert':
+        if (status === 'ARRIVED') return { ...row, price: current, ok: true, warn: ex!.ereenArrivedAt ? '→ Эрээнд буцна (үнэ арилна)' : '→ Бүртгүүлсэн болно эсвэл устна (үнэ арилна)' }
+        if (status === 'PICKED_UP') return { ...row, price: current, ok: true, warn: ex!.receiptId ? '→ Ирсэн болно, олголтын баримт цуцлагдана' : '→ Ирсэн болно' }
+        return { ...row, ok: false, warn: `${st} — буцаах өмнөх төлөв алга` }
     }
-    if (!ownerPhone && !r.phone) return { ...row, ok: false, needPhone: true, warn: 'Утас олдсонгүй — утсыг бичнэ үү' }
-    return { ...row, ok: true, warn: ownerNote }
   })
 }
