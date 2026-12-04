@@ -635,22 +635,24 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, ready, prefs.quiet, prefs.sleep, prefs.hidden])
 
-  // Сул үедээ амьд хүн шиг: хааяа сууна, ном уншина, цай ууна, суниана, гараа даллана.
-  // Хаалттай, сонсоогүй, унтаагүй үед л; 20–40 сек тутамд нэг үйлдэл, 7–14 сек үргэлжилнэ.
+  // Сул үедээ амьд мэт: хааяа гараа даллана, бодно, томруулдаг шилээр эргэн тойрноо харна.
+  // Хаалттай, сонсоогүй, унтаагүй үед л; 20–40 сек тутамд нэг үйлдэл, хэдхэн секунд үргэлжилнэ.
   useEffect(() => {
     if (open || prefs.quiet || prefs.sleep || prefs.hidden || rec !== 'idle' || drag) return
-    const IDLE: AssistantPose[] = ['sit', 'read', 'tea', 'stretch', 'phone', 'hello', 'read', 'phone']
+    const IDLE: AssistantPose[] = ['hello', 'think', 'search', 'hello', 'listen']
     let t1: ReturnType<typeof setTimeout>, t2: ReturnType<typeof setTimeout>
+    let cur: AssistantPose | null = null // одоо явж буй сул үеийн үйлдэл
     const next = () => {
       t1 = setTimeout(() => {
         if (document.hidden) return next()
         const act = IDLE[Math.floor(Math.random() * IDLE.length)]
-        setPose(p => (p === 'idle' ? act : p))
-        t2 = setTimeout(() => { setPose(p => (p === act ? 'idle' : p)); next() }, act === 'hello' ? 1600 : 7000 + Math.random() * 7000)
+        setPose(p => { if (p !== 'idle') return p; cur = act; return act })
+        t2 = setTimeout(() => { setPose(p => (p === act ? 'idle' : p)); cur = null; next() }, act === 'hello' ? 1800 : 2500 + Math.random() * 2500)
       }, 20000 + Math.random() * 20000)
     }
     next()
-    return () => { clearTimeout(t1); clearTimeout(t2); setPose(p => (['sit', 'read', 'tea', 'stretch', 'phone'].includes(p) ? 'idle' : p)) }
+    // Зөвхөн өөрийн эхлүүлсэн үйлдлээ буцаана (жш микрофон асаахад «сонсож байна»-г хөндөхгүй)
+    return () => { clearTimeout(t1); clearTimeout(t2); const c = cur; if (c) setPose(p => (p === c ? 'idle' : p)) }
   }, [open, prefs.quiet, prefs.sleep, prefs.hidden, rec, drag])
 
   // Цэвэрлэгээ: бичлэг, дуу, зургийн URL

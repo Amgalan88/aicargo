@@ -2862,6 +2862,9 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .asst-plan-price { margin-left: auto; font-variant-numeric: tabular-nums; }
 .asst-plan-warn { color: var(--accent); }
 .asst-btn svg { width: 100%; display: block; overflow: visible; }
+/* Зургаар хийсэн дүр: өндөр тогтмол (үйлдэл солигдоход хэмжээ үсрэхгүй), доод талаараа зэрэгцэнэ */
+.asst-btn:has(.asst-img) { width: 124px; }
+.asst-img { display: block; width: 100%; height: 150px; object-fit: contain; object-position: 50% 100%; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .asst-btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; border-radius: 14px; }
 .asst-tab {
   position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 90;
@@ -2918,6 +2921,8 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 @media (max-width: 640px) {
   .asst-dock { bottom: calc(74px + env(safe-area-inset-bottom)); }
   .asst-btn { width: 74px; }
+  .asst-btn:has(.asst-img) { width: 84px; }
+  .asst-img { height: 102px; }
   .asst-bubble { bottom: calc(74px + env(safe-area-inset-bottom) + 102px); max-height: 52vh; }
   .asst-tab { bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
