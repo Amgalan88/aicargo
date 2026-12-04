@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Loader2, QrCode, Truck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { UserLang } from '@/lib/user-i18n'
+import { deliveryFeeFor, type DeliveryRate } from '@/lib/delivery-fee'
 
 export interface PayableShipment { id: number; trackCode: string; description: string | null; price: number }
 interface Payment { id: number; kind: string; status: string; amount: number; count: number; address: string | null; phone: string }
@@ -13,19 +14,19 @@ type Kind = 'PICKUP' | 'DELIVERY'
 const TXT = {
   mn: {
     pay: 'QPay-ээр төлж авах', deliver: 'Хүргүүлэх', payHead: 'Ачаагаа төлж авах', deliverHead: 'Ачаагаа хүргүүлэх',
-    goods: 'Ачаа', fee: 'Хүргэлт', total: 'Нийт', address: 'Хүргүүлэх хаяг', addressPh: 'Хороолол, байр, орц, тоот', phone: 'Холбогдох утас',
+    goods: 'Ачаа', fee: 'Хүргэлт', min: 'багадаа', total: 'Нийт', address: 'Хүргүүлэх хаяг', addressPh: 'Хороолол, байр, орц, тоот', phone: 'Холбогдох утас',
     warn: 'Карго дээр ачаагаа авах үедээ төлнө үү. Төлмөгц «Авсан» төлөвт орно.', submit: 'QPay-ээр төлөх', close: 'Хаах', pcs: 'ш',
     paid: 'Төлбөр орлоо', delivering: 'Хүргэлтэд бэлдэж байна', review: 'Төлбөр орсон, карго шалгаж байна', error: 'Алдаа гарлаа. Дахин оролдоно уу', noPrice: 'ачааны үнэ ороогүй тул жагсаалтад алга',
   },
   en: {
     pay: 'Pay with QPay', deliver: 'Get delivery', payHead: 'Pay and pick up', deliverHead: 'Get it delivered',
-    goods: 'Parcels', fee: 'Delivery', total: 'Total', address: 'Delivery address', addressPh: 'District, building, entrance, door', phone: 'Contact phone',
+    goods: 'Parcels', fee: 'Delivery', min: 'min', total: 'Total', address: 'Delivery address', addressPh: 'District, building, entrance, door', phone: 'Contact phone',
     warn: 'Pay when you are at the cargo to collect. Parcels are marked picked up once paid.', submit: 'Pay with QPay', close: 'Close', pcs: 'pcs',
     paid: 'Payment received', delivering: 'Preparing delivery', review: 'Paid, the cargo is checking it', error: 'Something went wrong. Try again', noPrice: 'parcels have no price yet and are not listed',
   },
   cn: {
     pay: 'QPay 付款取货', deliver: '送货上门', payHead: '付款取货', deliverHead: '送货上门',
-    goods: '包裹', fee: '送货费', total: '合计', address: '送货地址', addressPh: '小区、楼号、单元、门牌', phone: '联系电话',
+    goods: '包裹', fee: '送货费', min: '最低', total: '合计', address: '送货地址', addressPh: '小区、楼号、单元、门牌', phone: '联系电话',
     warn: '请在货运点取货时付款。付款后状态变为已取货。', submit: 'QPay 付款', close: '关闭', pcs: '件',
     paid: '付款成功', delivering: '正在准备送货', review: '已付款，货运正在核对', error: '出错了，请重试', noPrice: '个包裹尚无价格，未列出',
   },
@@ -34,8 +35,8 @@ const TXT = {
 const tg = (n: number) => `${Math.round(n).toLocaleString('en-US')}₮`
 const PENDING_KEY = 'qpay-pending'
 
-export default function PayPanel({ shipments, unpriced, deliveryFee, lang, userPhone, onPaid }: {
-  shipments: PayableShipment[]; unpriced: number; deliveryFee: number | null; lang: UserLang; userPhone: string; onPaid: () => void
+export default function PayPanel({ shipments, unpriced, rate, lang, userPhone, onPaid }: {
+  shipments: PayableShipment[]; unpriced: number; rate: DeliveryRate; lang: UserLang; userPhone: string; onPaid: () => void
 }) {
   const t = TXT[lang]
   const router = useRouter()
@@ -45,7 +46,7 @@ export default function PayPanel({ shipments, unpriced, deliveryFee, lang, userP
   const [phone, setPhone] = useState(userPhone)
   const [busy, setBusy] = useState(false)
   // Сервер өөр дүн буцаавал (хөнгөлөлт, үнэ өөрчлөгдсөн) түүнийг харуулж, дахин дарахад л төлнө
-  const [serverTotal, setServerTotal] = useState<number | null>(null)
+  const [quoted, setQuoted] = useState<{ total: number; fee: number } | null>(null)
   const [payments, setPayments] = useState<Payment[]>([])
 
   // Төлбөрийн хуудаснаас буцаж ирэхэд төлбөр орсныг шалгана
@@ -77,10 +78,10 @@ export default function PayPanel({ shipments, unpriced, deliveryFee, lang, userP
 
   const chosen = shipments.filter(s => !off.has(s.id))
   const goods = Math.round(chosen.reduce((n, s) => n + s.price, 0))
-  const fee = kind === 'DELIVERY' ? deliveryFee ?? 0 : 0
-  const total = serverTotal ?? goods + fee
-  const open = (k: Kind) => { setKind(k); setOff(new Set()); setServerTotal(null) }
-  const toggle = (id: number) => { setServerTotal(null); setOff(o => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n }) }
+  const fee = quoted?.fee ?? (kind === 'DELIVERY' && chosen.length ? deliveryFeeFor(goods, rate) : 0)
+  const total = quoted?.total ?? goods + fee
+  const open = (k: Kind) => { setKind(k); setOff(new Set()); setQuoted(null) }
+  const toggle = (id: number) => { setQuoted(null); setOff(o => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n }) }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -96,7 +97,7 @@ export default function PayPanel({ shipments, unpriced, deliveryFee, lang, userP
       return
     }
     setBusy(false)
-    if (typeof d?.total === 'number') setServerTotal(d.total)
+    if (typeof d?.total === 'number') setQuoted({ total: d.total, fee: d.fee ?? 0 })
     if (d?.paid || d?.stale) { setKind(null); onPaid(); check() }
     toast.error(d?.error || t.error)
   }
@@ -113,7 +114,7 @@ export default function PayPanel({ shipments, unpriced, deliveryFee, lang, userP
       {shipments.length > 0 && (
         <div className="qp-btns">
           <button type="button" className="btn" onClick={() => open('PICKUP')}><QrCode size={17} />{t.pay}</button>
-          {deliveryFee != null && <button type="button" className="btn-ghost" onClick={() => open('DELIVERY')}><Truck size={17} />{t.deliver}</button>}
+          {rate.deliveryFee != null && <button type="button" className="btn-ghost" onClick={() => open('DELIVERY')}><Truck size={17} />{t.deliver}</button>}
         </div>
       )}
       {kind && (
@@ -141,7 +142,7 @@ export default function PayPanel({ shipments, unpriced, deliveryFee, lang, userP
             )}
             <div className="qp-sum">
               <div><span>{t.goods} · {chosen.length} {t.pcs}</span><span>{tg(total - fee)}</span></div>
-              {kind === 'DELIVERY' && <div><span>{t.fee}</span><span>{tg(fee)}</span></div>}
+              {kind === 'DELIVERY' && <div><span>{t.fee}{rate.deliveryPct > 0 && ` · ${rate.deliveryPct}%`}{!!rate.deliveryFee && rate.deliveryPct > 0 && `, ${t.min} ${tg(rate.deliveryFee)}`}</span><span>{tg(fee)}</span></div>}
               <div className="qp-total"><span>{t.total}</span><b>{tg(total)}</b></div>
             </div>
             {kind === 'PICKUP' && <p className="qp-note">{t.warn}</p>}

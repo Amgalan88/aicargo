@@ -915,7 +915,8 @@ model CargoPurchase {
 model CustomerPaySettings {
   cargoId     Int      @id
   enabled     Boolean  @default(false)
-  deliveryFee Int? // нэг хүргэлтийн үнэ (₮). null = хүргэлтгүй
+  deliveryFee Int? // хүргэлтийн доод үнэ (₮). null = хүргэлтгүй
+  deliveryPct Int      @default(0) // ачааны дүнгийн хэдэн хувь
   updatedAt   DateTime @default(now()) @updatedAt
 }
 
@@ -928,7 +929,7 @@ model CustomerPayment {
   kind          String // PICKUP | DELIVERY
   // PENDING → PAID (мөнгө орсон, олголт хийгдэж байна) → DONE | TO_DELIVER → DELIVERED. REVIEW → RESOLVED: админ шийднэ. CANCELLED: шинэ нэхэмжлэхээр солигдсон
   status        String    @default("PENDING")
-  items         Json // [{"id":1,"trackCode":"..","price":3000}]
+  items         Json // [{"id":1,"trackCode":"..","description":"..","price":3000}]
   expectedNet   Json // performHandover-ийн хамгаалалт: {"утас": дүн}
   goodsMnt      Int
   deliveryMnt   Int       @default(0)

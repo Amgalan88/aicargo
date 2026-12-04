@@ -39,3 +39,6 @@ ALTER TABLE "CustomerPaySettings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "CustomerPayment" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON "CustomerPaySettings", "CustomerPayment" FROM anon, authenticated;
 REVOKE ALL ON SEQUENCE "CustomerPayment_id_seq" FROM anon, authenticated;
+
+-- Хүргэлтийн үнэ ачааны дүнгийн хувиар (deliveryFee нь доод үнэ болно)
+ALTER TABLE "CustomerPaySettings" ADD COLUMN IF NOT EXISTS "deliveryPct" INTEGER NOT NULL DEFAULT 0;

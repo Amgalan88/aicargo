@@ -2,15 +2,15 @@
 // Хэрэглэгчдийн QPay төлбөр: хүргэх ачаа, шалгах төлбөр, төлөгдсөн жагсаалт, тохиргоо.
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, Truck, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, Phone, Truck, TriangleAlert } from 'lucide-react'
 
 interface Payment {
   id: number; userName: string; phone: string; kind: string; status: string
-  items: { id: number; trackCode: string; price: number }[]
-  goodsMnt: number; deliveryMnt: number; amount: number; address: string | null; note: string | null
+  items: { id: number; trackCode: string; description?: string | null; price: number }[]
+  goodsMnt: number; deliveryMnt: number; amount: number; address: string | null; note: string | null; bylInvoiceId: number | null
   paidAt: string | null; decidedAt: string | null; decidedByName: string | null
 }
-interface Data { canEdit: boolean; settings: { enabled: boolean; deliveryFee: number | null }; todo: Payment[]; done: Payment[] }
+interface Data { canEdit: boolean; settings: { enabled: boolean; deliveryFee: number | null; deliveryPct: number }; todo: Payment[]; done: Payment[] }
 
 const tg = (n: number) => '₮' + n.toLocaleString('en-US')
 const when = (iso: string | null) => { if (!iso) return ''; const d = new Date(new Date(iso).getTime() + 8 * 3600_000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}` }
@@ -21,6 +21,7 @@ export default function PaymentsPage() {
   const [q, setQ] = useState('')
   const [enabled, setEnabled] = useState(false)
   const [fee, setFee] = useState('')
+  const [pct, setPct] = useState('')
   const [busy, setBusy] = useState<number | 'save' | null>(null)
 
   const load = useCallback(async () => {
@@ -31,7 +32,7 @@ export default function PaymentsPage() {
     return d as Data
   }, [])
   useEffect(() => {
-    load().then(d => { if (d) { setEnabled(d.settings.enabled); setFee(d.settings.deliveryFee?.toString() ?? '') } })
+    load().then(d => { if (d) { setEnabled(d.settings.enabled); setFee(d.settings.deliveryFee?.toString() ?? ''); setPct(d.settings.deliveryPct ? String(d.settings.deliveryPct) : '') } })
     // Хуудас нээлттэй байхад шинэ төлбөр өөрөө гарч ирнэ
     const id = setInterval(() => { if (!document.hidden) load() }, 20_000)
     return () => clearInterval(id)
@@ -40,7 +41,7 @@ export default function PaymentsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy('save')
-    const res = await fetch('/api/admin/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, deliveryFee: fee === '' ? null : Number(fee) }) })
+    const res = await fetch('/api/admin/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, deliveryFee: fee === '' ? null : Number(fee), deliveryPct: Number(pct) }) })
     setBusy(null)
     if (!res.ok) { toast.error((await res.json().catch(() => ({}))).error || 'Хадгалж чадсангүй'); return }
     toast.success('Хадгаллаа')
@@ -60,23 +61,41 @@ export default function PaymentsPage() {
   const needle = q.trim().toUpperCase()
   const done = data.done.filter(p => !needle || p.phone.includes(needle) || p.userName.toUpperCase().includes(needle) || p.items.some(i => i.trackCode.toUpperCase().includes(needle)))
 
-  const card = (p: Payment) => (
-    <div key={p.id} className={`card qa-card${p.status === 'REVIEW' ? ' warn' : ''}`}>
-      <div className="qa-top">
-        <b>{p.userName}</b><a href={`tel:${p.phone}`}>{p.phone}</a>
-        <span className="qa-amt">{tg(p.amount)}</span>
-      </div>
-      {p.address && <p className="qa-addr"><Truck size={15} />{p.address}</p>}
-      {p.note && <p className="qa-warn"><TriangleAlert size={15} />{p.note}. Ачааг нь олгох эсвэл мөнгийг нь буцаагаад «Шийдсэн» дарна уу.</p>}
-      <p className="qa-codes">{p.items.map(i => i.trackCode).join(', ')}</p>
-      <div className="qa-foot">
-        <small>{when(p.paidAt)} төлсөн · {p.items.length} ачаа{p.deliveryMnt ? ` · хүргэлт ${tg(p.deliveryMnt)}` : p.status === 'DONE' ? ' · өөрөө авсан' : ''}{p.decidedByName ? ` · ${p.status === 'DELIVERED' ? 'хүргэсэн' : 'шийдсэн'}: ${p.decidedByName}` : ''}</small>
-        {(p.status === 'TO_DELIVER' || p.status === 'REVIEW') && (
-          <button type="button" className="btn btn-sm" disabled={busy === p.id} onClick={() => finish(p)}><Check size={15} />{p.status === 'REVIEW' ? 'Шийдсэн' : 'Хүргэсэн'}</button>
+  // Дарахад ачаа бүрийн тайлбар, үнэ, төлбөрийн бүх мэдээлэл дэлгэгдэнэ
+  const card = (p: Payment) => {
+    const discount = Math.round(p.items.reduce((n, i) => n + i.price, 0)) - p.goodsMnt
+    const open = p.status === 'TO_DELIVER' || p.status === 'REVIEW'
+    return (
+      <div key={p.id} className={`card qa-card${p.status === 'REVIEW' ? ' warn' : ''}`}>
+        <details>
+          <summary>
+            <span className="qa-top"><b>{p.userName}</b><span>{p.phone}</span><span className="qa-amt">{tg(p.amount)}</span></span>
+            <span className="qa-sub"><ChevronDown size={15} />{p.items.length} ачаа · {p.kind === 'DELIVERY' ? 'хүргэлт' : 'өөрөө авах'} · {when(p.paidAt)}</span>
+          </summary>
+          <div className="qa-detail">
+            {p.items.map(i => (
+              <div key={i.id} className="qa-item"><span>{i.description || 'Тайлбаргүй'}<small>{i.trackCode}</small></span><b>{tg(i.price)}</b></div>
+            ))}
+            <div><span>Ачааны дүн</span><span>{tg(p.goodsMnt + Math.max(0, discount))}</span></div>
+            {discount > 0 && <div><span>Хөнгөлөлт</span><span>−{tg(discount)}</span></div>}
+            {p.kind === 'DELIVERY' && <div><span>Хүргэлт</span><span>{tg(p.deliveryMnt)}</span></div>}
+            <div className="qa-sum"><b>Нийт төлсөн</b><b>{tg(p.amount)}</b></div>
+            <div><span>Төлсөн</span><span>{when(p.paidAt)}</span></div>
+            <div><span>Төлбөрийн дугаар</span><span>№{p.id}{p.bylInvoiceId ? ` · Byl ${p.bylInvoiceId}` : ''}</span></div>
+            {p.decidedAt && <div><span>{p.status === 'DELIVERED' ? 'Хүргэсэн' : 'Шийдсэн'}</span><span>{p.decidedByName} · {when(p.decidedAt)}</span></div>}
+          </div>
+        </details>
+        {p.address && <p className="qa-addr"><Truck size={15} />{p.address}</p>}
+        {p.note && <p className="qa-warn"><TriangleAlert size={15} />{p.note}.{open && ' Ачааг нь олгох эсвэл мөнгийг нь буцаагаад «Шийдсэн» дарна уу.'}</p>}
+        {open && (
+          <div className="qa-foot">
+            <a className="btn-ghost btn-sm" href={`tel:${p.phone}`}><Phone size={15} />Залгах</a>
+            <button type="button" className="btn btn-sm" disabled={busy === p.id} onClick={() => finish(p)}><Check size={15} />{p.status === 'REVIEW' ? 'Шийдсэн' : 'Хүргэсэн'}</button>
+          </div>
         )}
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div className="page-wide">
@@ -86,7 +105,10 @@ export default function PaymentsPage() {
           <label className="qa-switch">Хэрэглэгч QPay-ээр төлөх
             <button type="button" role="switch" aria-checked={enabled} aria-label="Хэрэглэгч QPay-ээр төлөх" className={`switch${enabled ? ' on' : ''}`} onClick={() => setEnabled(v => !v)}><span /></button>
           </label>
-          <label className="qa-fee">Нэг хүргэлтийн үнэ ₮
+          <label className="qa-fee">Хүргэлт, ачааны дүнгийн %
+            <input className="input" inputMode="numeric" placeholder="0" value={pct} onChange={e => setPct(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+          </label>
+          <label className="qa-fee">Хүргэлтийн доод үнэ ₮
             <input className="input" inputMode="numeric" placeholder="хоосон бол хүргэлтгүй" value={fee} onChange={e => setFee(e.target.value.replace(/\D/g, '').slice(0, 7))} />
           </label>
           <button className="btn btn-sm" disabled={busy === 'save'}>Хадгалах</button>

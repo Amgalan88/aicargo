@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   if (g.error) return g.error
   const select = {
     id: true, userName: true, phone: true, kind: true, status: true, items: true, goodsMnt: true, deliveryMnt: true, amount: true,
-    address: true, note: true, paidAt: true, decidedAt: true, decidedByName: true,
+    address: true, note: true, bylInvoiceId: true, paidAt: true, decidedAt: true, decidedByName: true,
   } as const
   const [settings, todo, done] = await Promise.all([
     getPaySettings(g.cargoId),
@@ -38,11 +38,14 @@ export async function PUT(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
   const fee = body.deliveryFee === null || body.deliveryFee === '' ? null : Number(body.deliveryFee)
   if (fee !== null && (!Number.isInteger(fee) || fee < 0 || fee > 1_000_000)) return NextResponse.json({ error: 'Хүргэлтийн үнэ 0–1,000,000₮ байна' }, { status: 400 })
-  const data = { enabled: body.enabled === true, deliveryFee: fee }
+  const pct = Number(body.deliveryPct || 0)
+  if (!Number.isInteger(pct) || pct < 0 || pct > 100) return NextResponse.json({ error: 'Хүргэлтийн хувь 0–100 байна' }, { status: 400 })
+  // Зөвхөн хувь бичсэн бол доод үнэгүй хүргэлт
+  const data = { enabled: body.enabled === true, deliveryFee: fee ?? (pct > 0 ? 0 : null), deliveryPct: pct }
   await prisma.customerPaySettings.upsert({ where: { cargoId: g.cargoId }, create: { cargoId: g.cargoId, ...data }, update: data })
   await logAdminAction(prisma, {
     cargoId: g.cargoId, userId: g.admin.userId, userName: g.admin.name, action: 'customer-pay:settings',
-    detail: `QPay төлбөр ${data.enabled ? 'асаалттай' : 'унтраалттай'} · хүргэлт ${fee === null ? 'байхгүй' : `${fee.toLocaleString('en-US')}₮`}`,
+    detail: `QPay төлбөр ${data.enabled ? 'асаалттай' : 'унтраалттай'} · хүргэлт ${data.deliveryFee === null ? 'байхгүй' : `${pct}%, доод тал нь ${data.deliveryFee.toLocaleString('en-US')}₮`}`,
   })
   return NextResponse.json({ settings: data })
 }

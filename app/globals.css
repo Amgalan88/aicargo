@@ -3111,14 +3111,23 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .qa-card.warn { border-color: var(--yellow); }
 .qa-card p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
 .qa-top { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
-.qa-top a { color: var(--accent); }
+.qa-card summary { display: grid; gap: 0.25rem; cursor: pointer; list-style: none; }
+.qa-card summary::-webkit-details-marker { display: none; }
+.qa-sub { display: flex; align-items: center; gap: 0.3rem; font-size: var(--fs-sm); color: var(--muted); }
+.qa-sub svg { transition: transform .15s; }
+.qa-card details[open] .qa-sub svg { transform: rotate(180deg); }
+.qa-detail { display: grid; gap: 0.45rem; margin-top: 0.6rem; padding: 0.7rem 0; border-block: 1px solid var(--border); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.qa-detail > div { display: flex; justify-content: space-between; gap: 1rem; color: var(--muted); }
+.qa-detail > div > :last-child { text-align: right; flex-shrink: 0; }
+.qa-detail > .qa-item { color: var(--text); }
+.qa-item span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.qa-item small { color: var(--muted); }
+.qa-detail > .qa-sum { color: var(--text); font-size: var(--fs-base); }
 .qa-amt { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
 .qa-card .qa-addr, .qa-card .qa-warn { display: flex; gap: 0.4rem; }
 .qa-addr svg, .qa-warn svg { flex-shrink: 0; margin-top: 0.15rem; }
 .qa-warn svg { color: var(--yellow); }
-.qa-card .qa-codes { color: var(--muted); font-family: monospace; }
-.qa-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; flex-wrap: wrap; }
-.qa-foot small { color: var(--muted); }
+.qa-foot { display: flex; gap: 0.5rem; }
 @media (min-width: 1101px) and (max-width: 1600px) {
   .an-extra.an-tuck { display: none; }
   .an-more-extra.an-tuck { display: flex; }

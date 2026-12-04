@@ -4,11 +4,12 @@
 // Төлөх хооронд үнэ/төлөв нь өөрчлөгдсөн бол олгохгүй, REVIEW болгож админ шийднэ — орсон мөнгө хэзээ ч алдагдахгүй.
 import { prisma } from '@/lib/prisma'
 import { cargoBylAccount, createInvoice, getInvoice } from '@/lib/byl'
+import { deliveryFeeFor, type DeliveryRate } from '@/lib/delivery-fee'
 import { LoyaltyError, performHandover, quoteHandover } from '@/lib/loyalty'
 
 export type PayKind = 'PICKUP' | 'DELIVERY'
-export interface PayItem { id: number; trackCode: string; price: number }
-export interface PaySettings { enabled: boolean; deliveryFee: number | null }
+export interface PayItem { id: number; trackCode: string; description: string | null; price: number }
+export interface PaySettings extends DeliveryRate { enabled: boolean }
 
 const REUSE_MS = 20 * 3600_000 // Byl нэхэмжлэх 24 цаг хүчинтэй
 const MAX_PER_DAY = 20
@@ -20,8 +21,8 @@ export class PayError extends Error {
 }
 
 export async function getPaySettings(cargoId: number): Promise<PaySettings> {
-  const s = await prisma.customerPaySettings.findUnique({ where: { cargoId }, select: { enabled: true, deliveryFee: true } })
-  return s ?? { enabled: false, deliveryFee: null }
+  const s = await prisma.customerPaySettings.findUnique({ where: { cargoId }, select: { enabled: true, deliveryFee: true, deliveryPct: true } })
+  return s ?? { enabled: false, deliveryFee: null, deliveryPct: 0 }
 }
 
 /** Хэрэглэгчид харагдах тохиргоо. Түлхүүргүй эсвэл унтраалттай карго → null */
@@ -58,20 +59,20 @@ export async function createCustomerPayment(args: {
 
   const rows = await prisma.shipment.findMany({
     where: { id: { in: shipmentIds }, userId: user.id, cargoId: cargo.id, status: 'ARRIVED', batchId: null, adminPrice: { gt: 0 } },
-    select: { id: true, trackCode: true, adminPrice: true }, orderBy: { id: 'asc' },
+    select: { id: true, trackCode: true, description: true, adminPrice: true }, orderBy: { id: 'asc' },
   })
   if (rows.length !== shipmentIds.length) throw new PayError('Ачааны мэдээлэл өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү', 409, { stale: true })
 
   const quote = await quoteHandover(prisma, { cargoId: cargo.id, actor: { id: user.id, name: user.name, phone: null }, shipmentIds: rows.map(r => r.id) })
   const expectedNet = Object.fromEntries(quote.groups.map(g => [g.ownerKey, g.quote.netMnt]))
   const goodsMnt = Math.round(Object.values(expectedNet).reduce((s, n) => s + n, 0))
-  const deliveryMnt = kind === 'DELIVERY' ? cfg.deliveryFee! : 0
+  const deliveryMnt = kind === 'DELIVERY' ? deliveryFeeFor(goodsMnt, cfg) : 0
   const amount = goodsMnt + deliveryMnt
   if (amount <= 0) throw new PayError('Төлөх дүн алга')
   // Хэрэглэгчийн дэлгэцэд харагдсан дүнгээс өөр дүн нэхэмжлэхгүй
-  if (args.expectedTotal !== undefined && args.expectedTotal !== amount) throw new PayError(`Төлөх дүн ${amount.toLocaleString('en-US')}₮ болж шинэчлэгдлээ. Шалгаад дахин дарна уу`, 409, { total: amount })
+  if (args.expectedTotal !== undefined && args.expectedTotal !== amount) throw new PayError(`Төлөх дүн ${amount.toLocaleString('en-US')}₮ болж шинэчлэгдлээ. Шалгаад дахин дарна уу`, 409, { total: amount, fee: deliveryMnt })
 
-  const items: PayItem[] = rows.map(r => ({ id: r.id, trackCode: r.trackCode, price: Number(r.adminPrice) }))
+  const items: PayItem[] = rows.map(r => ({ id: r.id, trackCode: r.trackCode, description: r.description?.trim() || null, price: Number(r.adminPrice) }))
   const pending = await prisma.customerPayment.findMany({ where: { userId: user.id, cargoId: cargo.id, status: 'PENDING' }, orderBy: { id: 'desc' } })
   const key = (p: { kind: string; amount: number; address: string | null; phone: string; items: unknown }) =>
     JSON.stringify([p.kind, p.amount, p.address, p.phone, (p.items as unknown as PayItem[]).map(i => i.id)])
