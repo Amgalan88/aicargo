@@ -120,12 +120,12 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   const later = (ms: number, fn: () => void) => { clearTimeout(timer.current); const my = run.current; timer.current = setTimeout(() => { if (my === run.current) fn() }, ms) }
 
   // Карт гарвал бөмбөлөг рүү заасаар байна; анхааруулга бол «!» хэвээр
-  function speak(m: Msg, first: AssistantPose = m.warn ? 'warn' : m.plan ? 'point' : 'talk') {
+  function speak(m: Msg, first: AssistantPose = m.warn ? 'warn' : m.plan ? 'box' : 'talk') {
     run.current++
     setMsg(m); setStep(null); setOpen(true)
     setPose(first)
     const ms = Math.min(3200, Math.max(900, m.text.length * 35))
-    later(ms, () => setPose(m.warn ? 'warn' : m.plan ? 'point' : restPose()))
+    later(ms, () => setPose(m.warn ? 'warn' : m.plan ? 'box' : restPose()))
   }
 
   function clearImages() {
@@ -174,7 +174,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     if (key === 'page') { speak({ q: label, text: pageHelp(pathname) }); return }
     const my = ++run.current
     setOpen(true); setStep(null)
-    setMsg({ q: label, text: '', loading: true }); setPose('think')
+    setMsg({ q: label, text: '', loading: true }); setPose('search')
     const started = Date.now()
     let next: Msg
     try {
@@ -228,7 +228,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     savePrefs({ sleep: false })
     const my = ++run.current
     setOpen(true); setStep(null)
-    setMsg({ q: question, text: '', loading: true }); setPose('think')
+    setMsg({ q: question, text: '', loading: true }); setPose('search')
     let next: Msg
     try {
       const res = await fetch('/api/admin/assistant/ask', {
@@ -283,7 +283,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     const my = ++run.current
     const q = `${text || (action === 'ereen' ? 'Эрээнд оруул' : action === 'arrived' ? 'Ирсэн болго' : '')} · ${list.length} зураг`.replace(/^ · /, '')
     setOpen(true); setStep(null)
-    setMsg({ q, text: '', loading: true }); setPose('think')
+    setMsg({ q, text: '', loading: true }); setPose('search')
     let next: Msg
     try {
       const res = await fetch('/api/admin/assistant/labels', {
@@ -311,7 +311,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     if (!c) return
     const my = ++run.current
     const q = action === 'ereen' ? 'Эрээнд оруул' : 'Ирсэн болго'
-    setMsg({ q, text: '', loading: true }); setPose('think')
+    setMsg({ q, text: '', loading: true }); setPose('search')
     let next: Msg
     try {
       const res = await fetch('/api/admin/assistant/labels', {
@@ -411,7 +411,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
     // AI дараагийн асуултад «сая олгосноо буцаа» гэх мэтийг ойлгохын тулд хийсэн үйлдлээ санана
     remember(`[Карт дээр «${ACTION_LABEL[plan.action]}» дарав]`, `${text}\nКод: ${rows.map(r => r.trackCode).join(', ')}`)
     // Амжилттай бол гараа өргөөд үсэрнэ, бүтэлгүй бол духаа барина
-    speak({ q: msg?.q, text, warn, actions: [{ label: 'Ойлголоо', run: () => setMsg(null) }] }, warn ? 'facepalm' : 'cheer')
+    speak({ q: msg?.q, text, warn, actions: [{ label: 'Ойлголоо', run: () => setMsg(null) }] }, warn ? 'facepalm' : 'success')
   }
 
   function cancelPlan() {
@@ -629,7 +629,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
           { label: 'Тийм', run: () => (n.quick ? void ask(n.quick) : n.ask ? void askAI(n.ask) : close()) },
           { label: 'Дараа', run: close },
         ],
-      }, 'point')
+      }, 'notify')
     }, 2500)
     return () => { cancelled = true; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -639,7 +639,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   // Хаалттай, сонсоогүй, унтаагүй үед л; 20–40 сек тутамд нэг үйлдэл, 7–14 сек үргэлжилнэ.
   useEffect(() => {
     if (open || prefs.quiet || prefs.sleep || prefs.hidden || rec !== 'idle' || drag) return
-    const IDLE: AssistantPose[] = ['sit', 'read', 'tea', 'stretch', 'hello', 'read', 'sit']
+    const IDLE: AssistantPose[] = ['sit', 'read', 'tea', 'stretch', 'phone', 'hello', 'read', 'phone']
     let t1: ReturnType<typeof setTimeout>, t2: ReturnType<typeof setTimeout>
     const next = () => {
       t1 = setTimeout(() => {
@@ -650,7 +650,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       }, 20000 + Math.random() * 20000)
     }
     next()
-    return () => { clearTimeout(t1); clearTimeout(t2); setPose(p => (['sit', 'read', 'tea', 'stretch'].includes(p) ? 'idle' : p)) }
+    return () => { clearTimeout(t1); clearTimeout(t2); setPose(p => (['sit', 'read', 'tea', 'stretch', 'phone'].includes(p) ? 'idle' : p)) }
   }, [open, prefs.quiet, prefs.sleep, prefs.hidden, rec, drag])
 
   // Цэвэрлэгээ: бичлэг, дуу, зургийн URL

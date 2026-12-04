@@ -2934,17 +2934,27 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .asst-av[data-s="cheer"] [data-p~="cheer"], .asst-av[data-s="facepalm"] [data-p~="facepalm"],
 .asst-av[data-s="point"] [data-p~="point"], .asst-av[data-s="walk"] [data-p~="walk"],
 .asst-av[data-s="sit"] [data-p~="sit"], .asst-av[data-s="read"] [data-p~="read"],
-.asst-av[data-s="tea"] [data-p~="tea"], .asst-av[data-s="stretch"] [data-p~="stretch"] { display: inline; }
+.asst-av[data-s="tea"] [data-p~="tea"], .asst-av[data-s="stretch"] [data-p~="stretch"],
+.asst-av[data-s="search"] [data-p~="search"], .asst-av[data-s="box"] [data-p~="box"],
+.asst-av[data-s="notify"] [data-p~="notify"], .asst-av[data-s="success"] [data-p~="success"],
+.asst-av[data-s="phone"] [data-p~="phone"] { display: inline; }
+/* Хайх: шил бага зэрэг хөдөлнө; мэдэгдэл: утас чичирнэ; амжилттай: эрхий хуруу; утас харах: доошоо харна */
+.asst-av[data-s="search"] [data-p~="search"] { animation: asst-bob .6s ease-in-out infinite alternate; }
+.asst-av[data-s="notify"] { animation: asst-bob .18s ease-in-out infinite alternate; }
+.asst-av[data-s="success"] { animation: asst-jump .6s ease-in-out 2 alternate; }
+.asst-av[data-s="phone"] .look, .asst-av[data-s="phone"] { animation: asst-breathe 3s ease-in-out infinite; }
 /* Сул үеийн үйлдэл: суух/унших — тайван амьсгална, ном уншихдаа доошоо харна, цайнаас уур гарна */
 .asst-av[data-s="sit"], .asst-av[data-s="read"] { animation: asst-breathe 3.4s ease-in-out infinite; }
 .asst-av[data-s="read"] .look { transform: translate(0, 3px); }
-.asst-av .steam { transform-origin: 101px 99px; }
+.asst-av .steam { transform-origin: 105px 92px; }
 .asst-av[data-s="tea"] .steam { animation: asst-steam 1.8s ease-in-out infinite; }
 @keyframes asst-steam { 0% { transform: translateY(2px); opacity: 0 } 40% { opacity: .6 } 100% { transform: translateY(-5px); opacity: 0 } }
 .asst-av[data-s="stretch"] { animation: asst-breathe 2.2s ease-in-out infinite; }
 /* Алхах: хөл гишгэж, гар савлаж, бие бага зэрэг дэвхцэнэ (чирж зөөх үед) */
-.asst-av .step { transform-origin: 80px 146px; }
-.asst-av .swing { transform-origin: 80px 104px; }
+.asst-av .step.l { transform-origin: 72px 146px; }
+.asst-av .step.r { transform-origin: 88px 146px; }
+.asst-av .swing.l { transform-origin: 64px 104px; }
+.asst-av .swing.r { transform-origin: 96px 104px; }
 .asst-av[data-s="walk"] { animation: asst-bob .26s ease-in-out infinite alternate; }
 .asst-av[data-s="walk"] .step.l { animation: asst-step .52s ease-in-out infinite alternate; }
 .asst-av[data-s="walk"] .step.r { animation: asst-step .52s ease-in-out infinite alternate-reverse; }
@@ -2956,7 +2966,7 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 /* Баярлах: үсэрнэ; заах: гараа бага зэрэг хөдөлгөнө; духаа барих: хөлсний дусал унана */
 .asst-av[data-s="cheer"] { animation: asst-jump .5s ease-in-out infinite alternate; }
 .asst-av[data-s="cheer"] .sp { animation: asst-sp .9s ease-in-out infinite alternate; }
-.asst-av .pt { transform-origin: 80px 104px; }
+.asst-av .pt { transform-origin: 96px 104px; }
 .asst-av[data-s="point"] .pt { animation: asst-pt .7s ease-in-out infinite alternate; }
 @keyframes asst-pt { from { transform: rotate(-5deg) } to { transform: rotate(3deg) } }
 .asst-av[data-s="facepalm"] .drop { animation: asst-drop 1.4s ease-in infinite; }
@@ -2967,20 +2977,20 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 @keyframes asst-jump { from { transform: translateY(0) } to { transform: translateY(-6px) } }
 .asst-av[data-s="sleep"] { animation: asst-breathe 3.2s ease-in-out infinite; }
 @keyframes asst-breathe { 0%, 100% { transform: rotate(3deg) translateY(0) } 50% { transform: rotate(3deg) translateY(1.5px) } }
-.asst-av .blink { transform-origin: 80px 60px; }
+.asst-av .blink { transform-origin: 80px 58px; }
 .asst-av.blinking .blink { animation: asst-blink .26s ease-in-out; }
 @keyframes asst-blink { 0%, 100% { transform: scaleY(1) } 50% { transform: scaleY(.1) } }
 .asst-av .look { transition: transform .3s ease; }
 .asst-av[data-s="think"] .look { transform: translate(-2px, -3px); }
-.asst-av .wv { transform-origin: 104px 98px; }
+.asst-av .wv { transform-origin: 64px 104px; }
 .asst-av[data-s="hello"] .wv { animation: asst-wv .5s ease-in-out infinite alternate; }
 @keyframes asst-wv { from { transform: rotate(-16deg) } to { transform: rotate(14deg) } }
-.asst-av .gest { transform-origin: 80px 104px; }
-.asst-av .gest.l { transform-origin: 80px 104px; }
+.asst-av .gest { transform-origin: 96px 104px; }
+.asst-av .gest.l { transform-origin: 64px 104px; }
 .asst-av[data-s="talk"] .gest { animation: asst-gest 1.3s ease-in-out infinite alternate; }
 .asst-av[data-s="talk"] .gest.l { animation-direction: alternate-reverse; }
 @keyframes asst-gest { from { transform: rotate(-4deg) } to { transform: rotate(5deg) } }
-.asst-av .mt { transform-origin: 80px 74px; }
+.asst-av .mt { transform-origin: 80px 77px; }
 .asst-av[data-s="talk"] .mt { animation: asst-talk .23s ease-in-out infinite alternate; }
 @keyframes asst-talk { from { transform: scaleY(.3) } to { transform: scaleY(1) } }
 .asst-av .led { fill: #b9bfc6; }
@@ -2989,14 +2999,14 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .asst-av[data-s="listen"] .bar { animation: asst-bar .7s ease-in-out infinite alternate; }
 .asst-av .bar:nth-child(2) { animation-delay: .2s } .asst-av .bar:nth-child(3) { animation-delay: .4s }
 @keyframes asst-bar { from { transform: scaleY(.35) } to { transform: scaleY(1) } }
-.asst-av[data-s="think"] .dot { animation: asst-dot 1.2s infinite; }
+.asst-av[data-s="think"] .dot, .asst-av[data-s="talk"] .dot { animation: asst-dot 1.2s infinite; }
 .asst-av .dot:nth-child(2) { animation-delay: .2s } .asst-av .dot:nth-child(3) { animation-delay: .4s }
 @keyframes asst-dot { 0%, 100% { opacity: .3 } 40% { opacity: 1 } }
 .asst-av .wm { transform-origin: 138px 48px; }
 .asst-av[data-s="warn"] .wm { animation: asst-wm .8s ease-in-out infinite alternate; }
 @keyframes asst-wm { from { transform: scale(.9) } to { transform: scale(1.08) } }
 .asst-av .sp { transform-origin: center; }
-.asst-av[data-s="happy"] .sp { animation: asst-sp .9s ease-in-out infinite alternate; }
+.asst-av[data-s="happy"] .sp, .asst-av[data-s="cheer"] .sp { animation: asst-sp .9s ease-in-out infinite alternate; }
 .asst-av .sp:nth-child(2) { animation-delay: .3s } .asst-av .sp:nth-child(3) { animation-delay: .6s }
 @keyframes asst-sp { from { transform: scale(.5) rotate(0); opacity: .4 } to { transform: scale(1) rotate(20deg); opacity: 1 } }
 .asst-av .zz { opacity: 0; }

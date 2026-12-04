@@ -1,80 +1,93 @@
 'use client'
-// Админы туслахын дүр: гараар зурсан мэт, цагаан дөрвөлжин толгойтой, цагаан «гуурсан» гар хөлтэй,
-// AiCargo-гийн өнгөт чихэвч, пүүзтэй. Төлөвийг data-s-ээр сольж, хөдөлгөөнийг globals.css (.asst-av) хийнэ.
+// Админы туслахын дүр — нэгдсэн хавтгай (2D) хэв маяг: цагаан дөрвөлжин толгой, бүдүүн цагаан бие, бээлий гар,
+// хүрэн гутал, AI тэмдэг, өнгөт чихэвч, шинэ жилээр Санта малгай. Төлөвийг data-s-ээр сольж,
+// хөдөлгөөнийг globals.css (.asst-av) хийнэ. Гар бүр: хүрээ + цагаан дүүргэлт + бээлий (ARMS жагсаалт).
 import { useEffect, useRef } from 'react'
 
 export type AssistantPose =
   | 'idle' | 'hello' | 'listen' | 'think' | 'talk' | 'warn' | 'happy' | 'sleep'
-  | 'cheer'    // амжилт: хоёр гараа өргөөд үсэрнэ
-  | 'facepalm' // алдаа, сонсогдсонгүй: духаа барина
-  | 'point'    // карт гарахад бөмбөлөг рүү заана
-  | 'walk'     // чирж зөөхөд алхана
-  // Сул үедээ санамсаргүй хийх үйлдлүүд (амьд мэт)
-  | 'sit' | 'read' | 'tea' | 'stretch'
+  | 'cheer'    // баярлах: үсэрнэ, конфетти
+  | 'facepalm' // алдаа: духаа барина
+  | 'point'    // заах
+  | 'walk'     // чирэхэд алхана
+  | 'search'   // мэдээлэл хайж байна (томруулдаг шил) — AI хариу бэлдэх үед
+  | 'box'      // ачаа барьсан — ачааны карт гарах үед
+  | 'notify'   // утсаар мэдэгдэл — санал гаргах үед
+  | 'success'  // эрхий хуруу — үйлдэл амжилттай
+  // Сул үеийн үйлдлүүд
+  | 'sit' | 'read' | 'tea' | 'stretch' | 'phone'
 
-// Шинэ жилийн улирал (УБ цагаар 12/1 – 1/15): Санта малгай өмснө
+const F = '#1f1a17'        // хүрээ
+const W = '#ffffff'        // бие
+const A = 'var(--accent)'  // чихэвч, AI тэмдэг
+const SHOE = '#8b4a2b'
+const CHEEK = '#f7b4ad'
+const TONGUE = '#f2836f'
+const RED = '#d93a32'
+const OUT = 13, IN = 8.4   // гарын хүрээ, дүүргэлтийн зузаан
+
+// Шинэ жилийн улирал (УБ цагаар 12/1 – 1/15): Санта малгай
 function newYearSeason(now = new Date()): boolean {
   const ub = new Date(now.getTime() + 8 * 3600_000)
   const m = ub.getUTCMonth() + 1, d = ub.getUTCDate()
   return m === 12 || (m === 1 && d <= 15)
 }
 
-// Зогсож байгаа байрлалууд (суугаагүй) — хөл, пүүз эдгээрт харагдана
-const STAND = 'idle hello listen think talk warn happy sleep cheer facepalm point walk tea stretch'
+type Arm = { p: string; d: string; h?: [number, number]; cls?: string }
+// Биеийн урд талын гар (мөр: зүүн 64,104 · баруун 96,104)
+const DOWN_L = 'M64 104 L58 126 L58 140', DOWN_R = 'M96 104 L102 126 L102 140'
+const ARMS: Arm[] = [
+  // Зүүн гар
+  { p: 'sleep listen talk search facepalm tea', d: DOWN_L, h: [58, 142] },
+  { p: 'walk', d: DOWN_L, h: [58, 142], cls: 'swing l' },
+  { p: 'idle happy', d: 'M64 104 L60 124 L74 132', h: [76, 132] },
+  { p: 'hello', d: 'M64 104 L42 96 L26 74', h: [25, 71], cls: 'wv' },
+  { p: 'think', d: 'M64 104 L70 124 L92 122', h: [94, 121] },
+  { p: 'warn point success', d: 'M64 104 L54 122 L64 132', h: [65, 133] },
+  { p: 'cheer stretch', d: 'M64 104 L44 90 L28 64', h: [27, 61] },
+  { p: 'box', d: 'M64 104 L56 126 L62 134' },
+  { p: 'notify', d: 'M64 104 L80 120 L100 112', h: [101, 111] },
+  { p: 'phone', d: 'M64 104 L62 124 L74 120', h: [75, 119] },
+  { p: 'sit', d: 'M64 104 L52 124 L54 136', h: [54, 138] },
+  { p: 'read', d: 'M64 104 L60 124 L68 118' },
+  // Баруун гар
+  { p: 'sleep hello box', d: DOWN_R, h: [102, 142] },
+  { p: 'walk', d: DOWN_R, h: [102, 142], cls: 'swing r' },
+  { p: 'idle happy', d: 'M96 104 L100 124 L86 132', h: [84, 132] },
+  { p: 'talk', d: 'M96 104 L112 116 L124 106', h: [126, 104], cls: 'gest' },
+  { p: 'listen', d: 'M96 104 L114 112 L121 88', h: [122, 85] },
+  { p: 'warn', d: 'M96 104 L106 122 L96 132', h: [95, 133] },
+  { p: 'point', d: 'M96 104 L114 94 L130 80', h: [132, 78], cls: 'pt' },
+  { p: 'cheer stretch', d: 'M96 104 L116 90 L132 64', h: [133, 61] },
+  { p: 'success', d: 'M96 104 L114 112 L118 98', h: [118, 95] },
+  { p: 'box', d: 'M96 104 L104 126 L98 134' },
+  { p: 'notify', d: 'M96 104 L112 118 L114 104', h: [114, 102] },
+  { p: 'phone', d: 'M96 104 L98 124 L86 120', h: [85, 119] },
+  { p: 'tea', d: 'M96 104 L110 122 L106 110', h: [105, 108] },
+  { p: 'sit', d: 'M96 104 L108 124 L106 136', h: [106, 138] },
+  { p: 'read', d: 'M96 104 L100 124 L92 118' },
+]
+// Толгойн урд гарах гар (нүүр рүү хүрэх)
+const OVER: Arm[] = [
+  { p: 'think', d: 'M96 104 L104 120 L90 98', h: [88, 95] },
+  { p: 'search', d: 'M96 104 L112 104 L104 86', h: [102, 83] },
+  { p: 'facepalm', d: 'M96 104 L110 100 L96 66', h: [94, 62] },
+]
 
-const F = '#1c1917'          // хүрээ, нүүр (дүр цагаан тул үргэлж бараан)
-const A = 'var(--accent)'
-const PAPER = '#fbfaf7'
-const TONGUE = '#f08a7b'
-
-// Гар хөлийг хоёр давхар зурна: бараан зузаан (хүрээ) дээр нь цагаан нарийн — цагаан гуурс шиг харагдана.
-// Бүх хүрээг эхэлж, дараа нь бүх цагааныг зурдаг тул үе мөчний огтлолцол цэвэрхэн гарна.
-function Limbs({ c, w }: { c: string; w: number }) {
+function ArmShape({ a }: { a: Arm }) {
   return (
-    <g fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M80 90 L80 148" />
-      <g data-p={STAND}>
-        <g className="step l"><path d="M80 146 L70 193" /></g>
-        <g className="step r"><path d="M80 146 L90 193" /></g>
+    <g data-p={a.p}>
+      <g className={a.cls}>
+        <path d={a.d} fill="none" stroke={F} strokeWidth={OUT} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={a.d} fill="none" stroke={W} strokeWidth={IN} strokeLinecap="round" strokeLinejoin="round" />
+        {a.h && <circle cx={a.h[0]} cy={a.h[1]} r="6.8" fill={W} stroke={F} strokeWidth="2.6" />}
       </g>
-      <g data-p="sit read"><path d="M80 146 L100 148 L101 193" /><path d="M80 146 L93 152 L92 193" /></g>
-
-      {/* Зүүн гар */}
-      <g data-p="idle hello listen think happy sleep walk facepalm tea"><g className="swing l"><path d="M80 104 L66 128 L62 147" /></g></g>
-      <g data-p="talk"><g className="gest l"><path d="M80 104 L62 122 L49 112" /></g></g>
-      <path data-p="warn point" d="M80 104 L62 122 L76 137" />
-      <path data-p="cheer stretch" d="M80 104 L56 95 L31 77" />
-      <path data-p="sit" d="M80 104 L68 126 L86 144" />
-      <path data-p="read" d="M80 104 L65 123 L69 113" />
-
-      {/* Баруун гар */}
-      <g data-p="idle sleep walk"><g className="swing r"><path d="M80 104 L94 128 L98 147" /></g></g>
-      <path data-p="sit" d="M80 104 L94 126 L102 144" />
-      <path data-p="read" d="M80 104 L95 123 L91 113" />
-      <path data-p="tea" d="M80 104 L98 125 L101 113" />
-      <g data-p="hello"><path d="M80 104 L104 98" /><g className="wv"><path d="M104 98 L121 77" /></g></g>
-      <path data-p="listen" d="M80 104 L106 106 L117 77" />
-      <path data-p="think" d="M80 104 L103 115 L92 95" />
-      <g data-p="talk"><g className="gest"><path d="M80 104 L98 122 L112 111" /></g></g>
-      <path data-p="warn" d="M80 104 L106 100 L121 84 L124 74" />
-      <path data-p="happy" d="M80 104 L104 106 L113 90 L114 80" />
-      <path data-p="cheer stretch" d="M80 104 L104 95 L129 77" />
-      <g data-p="point"><g className="pt"><path d="M80 104 L104 94 L127 78" /></g></g>
-    </g>
-  )
-}
-
-// Духаа барих гар — толгойн урд талд зурагдана
-function Palm({ c, w }: { c: string; w: number }) {
-  return (
-    <g data-p="facepalm" fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M80 104 L101 110 L96 74 L86 56" />
     </g>
   )
 }
 
 export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
-  // Анивчилт: тасралтгүй CSS хөдөлгөөн биш, ~5 сек тутамд нэг удаа (сул үед CPU зарцуулахгүй)
+  // Анивчилт: ~5 сек тутамд нэг удаа (сул үед CPU зарцуулахгүй)
   const ref = useRef<SVGSVGElement>(null)
   useEffect(() => {
     let off: ReturnType<typeof setTimeout> | undefined
@@ -86,128 +99,173 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
     }, 4800)
     return () => { clearInterval(id); clearTimeout(off) }
   }, [])
+  const hat = newYearSeason()
   return (
     <svg ref={ref} className="asst-av" data-s={pose} viewBox="0 0 160 215" aria-hidden="true">
-      <defs>
-        <filter id="asst-rough" x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves={2} seed={11} />
-          <feDisplacementMap in="SourceGraphic" scale={2.2} />
-        </filter>
-      </defs>
-      <ellipse className="shadow" cx="80" cy="204" rx="30" ry="4.5" fill="var(--text)" opacity=".12" />
-      <g className="fig">
-        {/* Сандал (суух, унших үед) — биеийн ард */}
-        <g data-p="sit read" filter="url(#asst-rough)" stroke={F} strokeWidth="2.6" strokeLinecap="round">
-          <path d="M67 152 L63 198 M95 152 L99 198 M65 176 L97 176" fill="none" />
-          <rect x="61" y="143" width="40" height="9" rx="4" fill="#c99a6b" />
-        </g>
-        {/* Бие, гар, хөл — цагаан гуурс */}
-        <g filter="url(#asst-rough)">
-          <Limbs c={F} w={10} />
-          <Limbs c={PAPER} w={5.6} />
-        </g>
-        {/* «AI» тэмдэг, пүүз (алхахад хөлтэйгөө хамт хөдөлнө) */}
-        <rect x="72" y="110" width="16" height="11" rx="3" fill={A} stroke={F} strokeWidth="1.4" />
-        <text x="80" y="118.6" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="7.5" fill="#fff">AI</text>
-        <g filter="url(#asst-rough)" stroke={F} strokeWidth="2.4">
-          <g data-p={STAND}>
-            <g className="step l"><path d="M60 197 Q60 190 68 190 Q75 190 76 197 Z" fill={A} /></g>
-            <g className="step r"><path d="M84 197 Q85 190 92 190 Q100 190 100 197 Z" fill={A} /></g>
-          </g>
-          <g data-p="sit read">
-            <path d="M85 197 Q85 190 92 190 Q100 190 100 197 Z" fill={A} />
-            <path d="M94 197 Q94 190 101 190 Q109 190 109 197 Z" fill={A} />
-          </g>
-        </g>
-        {/* Ном (унших) ба аяга (цай) */}
-        <g data-p="read" filter="url(#asst-rough)" stroke={F} strokeWidth="2" strokeLinejoin="round">
-          <path d="M63 99 L80 103 L97 99 L97 125 L80 129 L63 125 Z" fill={A} />
-          <path d="M80 104 L66 101 L66 122 L80 126 Z M80 104 L94 101 L94 122 L80 126 Z" fill={PAPER} />
-          <path d="M69 108 L77 110 M69 113 L77 115 M83 110 L91 108 M83 115 L91 113" fill="none" strokeWidth="1.2" opacity=".45" />
-        </g>
-        <g data-p="tea" stroke={F} strokeWidth="2.2" strokeLinejoin="round">
-          <rect x="95" y="103" width="12" height="13" rx="2.5" fill={PAPER} />
-          <path d="M107 106 Q112 106 112 110 Q112 114 107 113" fill="none" />
-          <path d="M97 106 L105 106" stroke={A} strokeWidth="2.6" />
-          <g className="steam" fill="none" strokeWidth="1.6" opacity=".55" strokeLinecap="round">
-            <path d="M99 99 Q97 95 99 92 Q101 89 99 86" /><path d="M104 99 Q102 95 104 92 Q106 89 104 86" />
-          </g>
+      <ellipse className="shadow" cx="80" cy="203" rx="34" ry="5" fill="var(--text)" opacity=".1" />
+      <g className="fig" strokeLinejoin="round">
+        {/* Сандал (суух, унших) — биеийн ард */}
+        <g data-p="sit read" stroke={F} strokeWidth="2.6">
+          <path d="M58 170 L54 198 M102 170 L106 198" fill="none" strokeLinecap="round" />
+          <rect x="48" y="96" width="64" height="62" rx="16" fill={A} />
+          <rect x="40" y="120" width="16" height="46" rx="8" fill={A} />
+          <rect x="104" y="120" width="16" height="46" rx="8" fill={A} />
+          <rect x="50" y="146" width="60" height="22" rx="9" fill={A} />
         </g>
 
-        {/* Толгой — цагаан, бөөрөнхий дөрвөлжин, гараар зурсан зураасуудтай */}
-        <g filter="url(#asst-rough)" stroke={F} strokeLinejoin="round" strokeLinecap="round">
-          <rect x="47" y="27" width="66" height="64" rx="21" fill={PAPER} strokeWidth="3.6" />
-          <path d="M55 37 Q61 33.5 68 35.5" fill="none" strokeWidth="1.4" opacity=".25" />
-          <path d="M100 82 Q105 79 107 73" fill="none" strokeWidth="1.4" opacity=".25" />
-          {/* Чихэвч */}
-          <path d="M41 64 A39 39 0 0 1 119 64" fill="none" strokeWidth="5" />
-          <rect x="35" y="50" width="13" height="26" rx="6.5" fill={A} strokeWidth="2.6" />
-          <rect x="112" y="50" width="13" height="26" rx="6.5" fill={A} strokeWidth="2.6" />
-          <path d="M41 76 Q43 93 60 93" fill="none" strokeWidth="3" />
-          <rect x="58" y="89" width="10" height="7.5" rx="3.7" fill={F} stroke="none" />
+        {/* Хөл ба гутал (алхахад хөлтэйгөө хамт хөдөлнө) */}
+        <g className="step l">
+          <path d="M72 146 L70 182" stroke={F} strokeWidth="15" strokeLinecap="round" />
+          <path d="M72 146 L70 182" stroke={W} strokeWidth="10" strokeLinecap="round" />
+          <path d="M56 194 Q56 180 69 180 Q81 180 81 194 Z" fill={SHOE} stroke={F} strokeWidth="2.6" />
+          <path d="M57 191 L80 191" stroke="#c98a5e" strokeWidth="2.2" />
         </g>
-        <circle className="led" cx="41.5" cy="56" r="2.3" />
-        {/* Шинэ жилийн Санта малгай — толгой, чихэвчний дээгүүр, баруун тийш унжсан */}
-        {newYearSeason() && (
-          <g className="hat" filter="url(#asst-rough)" stroke={F} strokeWidth="2.6" strokeLinejoin="round">
-            <path d="M52 35 Q56 11 82 6 Q104 2 117 15 L127 27 Q114 21 106 25 Q109 30 108 35 Z" fill="#d93a32" />
-            <path d="M70 12 Q80 9 90 10" fill="none" stroke="#fff" strokeWidth="1.6" opacity=".35" />
-            <rect x="47" y="29" width="66" height="11" rx="5.5" fill="#fff" />
-            <circle cx="128" cy="28" r="6.5" fill="#fff" />
+        <g className="step r">
+          <path d="M88 146 L90 182" stroke={F} strokeWidth="15" strokeLinecap="round" />
+          <path d="M88 146 L90 182" stroke={W} strokeWidth="10" strokeLinecap="round" />
+          <path d="M79 194 Q79 180 91 180 Q104 180 104 194 Z" fill={SHOE} stroke={F} strokeWidth="2.6" />
+          <path d="M80 191 L103 191" stroke="#c98a5e" strokeWidth="2.2" />
+        </g>
+
+        {/* Бие + AI тэмдэг */}
+        <rect x="61" y="94" width="38" height="58" rx="14" fill={W} stroke={F} strokeWidth="3" />
+        <rect x="71" y="104" width="18" height="13" rx="3.5" fill={A} />
+        <text x="80" y="114" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="9" fill="#fff">AI</text>
+
+        {/* Гар (биеийн урд) */}
+        {ARMS.map((a, i) => <ArmShape key={i} a={a} />)}
+
+        {/* Барьсан эд: ачааны хайрцаг, утас (мэдэгдэл / сул үед), ном, аяга */}
+        <g data-p="box" stroke={F} strokeWidth="2.6">
+          <rect x="58" y="106" width="44" height="34" rx="4" fill="#d4a373" />
+          <path d="M58 116 L102 116" stroke="#b07d4f" strokeWidth="2" />
+          <path d="M72 124 L84 124 L84 132 L72 132 Z M84 127 L89 127 L92 130 L92 132 L84 132" fill={F} stroke="none" />
+          <circle cx="75" cy="133" r="2" fill={F} stroke="none" /><circle cx="88" cy="133" r="2" fill={F} stroke="none" />
+          <circle cx="60" cy="130" r="6.8" fill={W} /><circle cx="100" cy="130" r="6.8" fill={W} />
+        </g>
+        <g data-p="phone" stroke={F} strokeWidth="2.4">
+          <rect x="71" y="100" width="18" height="28" rx="4" fill={F} />
+          <circle cx="75" cy="119" r="6.6" fill={W} /><circle cx="85" cy="119" r="6.6" fill={W} />
+        </g>
+        <g data-p="read" stroke={F} strokeWidth="2.2">
+          <path d="M60 104 L80 108 L100 104 L100 128 L80 132 L60 128 Z" fill="#2f4a7a" />
+          <path d="M80 109 L64 106 L64 126 L80 129 Z M80 109 L96 106 L96 126 L80 129 Z" fill="#fbfaf7" />
+          <circle cx="66" cy="118" r="6.6" fill={W} /><circle cx="94" cy="118" r="6.6" fill={W} />
+        </g>
+        <g data-p="tea" stroke={F} strokeWidth="2.4">
+          <rect x="98" y="96" width="14" height="15" rx="3" fill="#fbfaf7" />
+          <path d="M112 99 Q118 99 118 103.5 Q118 108 112 107" fill="none" />
+          <path d="M100 100 L110 100" stroke={A} strokeWidth="2.8" />
+          <circle cx="104" cy="110" r="6.6" fill={W} />
+          <g className="steam" fill="none" strokeWidth="1.8" opacity=".5" strokeLinecap="round">
+            <path d="M102 92 Q100 88 102 85 Q104 82 102 79" /><path d="M108 92 Q106 88 108 85 Q110 82 108 79" />
+          </g>
+        </g>
+        {/* Эрхий хуруу (амжилттай) */}
+        <g data-p="success">
+          <rect x="114" y="80" width="8" height="14" rx="4" fill={W} stroke={F} strokeWidth="2.6" />
+          <path d="M126 82 L131 77 M127 90 L134 90 M124 76 L125 70" stroke={A} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+
+        {/* Толгой */}
+        <rect x="44" y="24" width="72" height="68" rx="24" fill={W} stroke={F} strokeWidth="3.2" />
+        {/* Чихэвч */}
+        <path d="M40 62 A40 40 0 0 1 120 62" fill="none" stroke={F} strokeWidth="5" strokeLinecap="round" />
+        <rect x="33" y="47" width="15" height="31" rx="7.5" fill={A} stroke={F} strokeWidth="2.8" />
+        <rect x="112" y="47" width="15" height="31" rx="7.5" fill={A} stroke={F} strokeWidth="2.8" />
+        <rect x="37" y="53" width="6" height="19" rx="3" fill="#000" opacity=".18" />
+        <rect x="117" y="53" width="6" height="19" rx="3" fill="#000" opacity=".18" />
+        <path d="M40 77 Q42 92 58 92" fill="none" stroke={F} strokeWidth="3" strokeLinecap="round" />
+        <rect x="56" y="88" width="10" height="7.5" rx="3.7" fill={F} />
+        <circle className="led" cx="40.5" cy="52" r="2.2" />
+
+        {/* Санта малгай */}
+        {hat && (
+          <g stroke={F} strokeWidth="2.6">
+            <path d="M48 31 Q52 6 82 2 Q106 -1 120 12 L130 24 Q117 18 109 22 Q112 27 112 31 Z" fill={RED} />
+            <path d="M68 9 Q80 5 92 6" fill="none" stroke="#fff" strokeWidth="1.8" opacity=".35" />
+            <rect x="42" y="25" width="76" height="13" rx="6.5" fill="#fff" />
+            <circle cx="131" cy="25" r="7" fill="#fff" />
           </g>
         )}
 
-        <g fill={A} opacity=".22"><ellipse cx="62" cy="72" rx="6" ry="3.4" /><ellipse cx="98" cy="72" rx="6" ry="3.4" /></g>
-        {/* Хөмсөг — зузаан, илэрхийлэлтэй */}
-        <g stroke={F} strokeWidth="4.6" strokeLinecap="round" fill="none">
-          <g data-p="idle hello listen talk sleep point walk sit read"><path d="M63 47 Q69 42.5 75 45" /><path d="M85 45 Q91 42.5 97 47" /></g>
-          <g data-p="happy cheer tea stretch"><path d="M63 45 Q69 40 75 43" /><path d="M85 43 Q91 40 97 45" /></g>
-          {/* Санаа зовсон (ууртай биш) — дотор үзүүр нь дээш */}
-          <g data-p="warn facepalm"><path d="M63 47 Q69 45 75 42" /><path d="M85 42 Q91 45 97 47" /></g>
-          <g data-p="think"><path d="M63 48 Q69 46.5 75 48" /><path d="M85 44 Q91 39 97 42" /></g>
+        {/* Хацар */}
+        <g fill={CHEEK} opacity=".75"><ellipse cx="58" cy="71" rx="6.5" ry="3.8" /><ellipse cx="102" cy="71" rx="6.5" ry="3.8" /></g>
+        {/* Хөмсөг */}
+        <g stroke={F} strokeWidth="3.6" strokeLinecap="round" fill="none">
+          <g data-p="idle hello listen talk point walk notify box read phone sit sleep"><path d="M60 46 Q67 41.5 74 44" /><path d="M86 44 Q93 41.5 100 46" /></g>
+          <g data-p="happy cheer success tea stretch"><path d="M60 44 Q67 39 74 42" /><path d="M86 42 Q93 39 100 44" /></g>
+          <g data-p="warn facepalm"><path d="M60 47 Q67 44.5 74 41.5" /><path d="M86 41.5 Q93 44.5 100 47" /></g>
+          <g data-p="think search"><path d="M60 47 Q67 45.5 74 47" /><path d="M86 43 Q93 38 100 41" /></g>
         </g>
-        {/* Нүд — тод, гялбаатай */}
-        <g data-p="idle hello listen think talk warn point walk sit read">
+        {/* Нүд — нээлттэй */}
+        <g data-p="idle hello listen think talk warn point walk notify box read phone sit">
           <g className="look"><g className="blink">
-            <ellipse cx="71" cy="60" rx="4.4" ry="5.8" fill={F} /><ellipse cx="89" cy="60" rx="4.4" ry="5.8" fill={F} />
-            <circle cx="72.6" cy="57.6" r="1.5" fill="#fff" /><circle cx="90.6" cy="57.6" r="1.5" fill="#fff" />
+            <ellipse cx="68" cy="58" rx="4.6" ry="6" fill={F} /><ellipse cx="92" cy="58" rx="4.6" ry="6" fill={F} />
+            <circle cx="69.8" cy="55.4" r="1.6" fill="#fff" /><circle cx="93.8" cy="55.4" r="1.6" fill="#fff" />
           </g></g>
         </g>
-        <g stroke={F} strokeWidth="3.4" strokeLinecap="round" fill="none">
-          <g data-p="happy cheer tea"><path d="M66 61 Q71 55 76 61" /><path d="M84 61 Q89 55 94 61" /></g>
-          <g data-p="sleep facepalm stretch"><path d="M66 60 Q71 64.5 76 60" /><path d="M84 60 Q89 64.5 94 60" /></g>
+        {/* Нүд — нэгийг нь ирмэсэн (амжилттай, хайх) */}
+        <g data-p="success search">
+          <ellipse cx="68" cy="58" rx="4.6" ry="6" fill={F} /><circle cx="69.8" cy="55.4" r="1.6" fill="#fff" />
+          <path d="M87 59 Q92 53.5 97 59" fill="none" stroke={F} strokeWidth="3.2" strokeLinecap="round" />
+        </g>
+        <g stroke={F} strokeWidth="3.2" strokeLinecap="round" fill="none">
+          <g data-p="happy cheer tea"><path d="M63 59 Q68 53 73 59" /><path d="M87 59 Q92 53 97 59" /></g>
+          <g data-p="sleep facepalm stretch"><path d="M63 58 Q68 62.5 73 58" /><path d="M87 58 Q92 62.5 97 58" /></g>
         </g>
         {/* Ам */}
-        <g stroke={F} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-          <path data-p="idle hello listen point walk sit" d="M70 71 Q80 80 90 71" fill="none" />
-          <path data-p="read tea" d="M74 73 Q80 77 86 73" fill="none" />
-          <path data-p="think" d="M74 75 Q79 72.5 85 75.5" fill="none" />
-          <g data-p="talk"><g className="mt"><ellipse cx="80" cy="74" rx="6.5" ry="5.4" fill={F} stroke="none" /><ellipse cx="80" cy="77" rx="3.6" ry="2" fill={TONGUE} stroke="none" /></g></g>
-          {/* Анхааруулга — гайхсан жижиг «о»; духаа барих — ичингүйрсэн инээмсэглэл (муухай царайгүй) */}
-          <ellipse data-p="warn" cx="80" cy="75" rx="3.4" ry="4" fill={F} stroke="none" />
+        <g stroke={F} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path data-p="idle listen point walk box sit phone read happy search" d="M71 72 Q80 80 89 72" fill="none" />
+          <path data-p="tea" d="M74 73 Q80 77 86 73" fill="none" />
+          <g data-p="hello cheer success notify"><path d="M68 70 Q80 87 92 70 Z" fill={F} strokeWidth="2.2" /><ellipse cx="80" cy="80" rx="5.6" ry="3" fill={TONGUE} stroke="none" /></g>
+          <g data-p="talk"><g className="mt"><path d="M70 71 Q80 85 90 71 Z" fill={F} strokeWidth="2.2" /><ellipse cx="80" cy="78.5" rx="5" ry="2.6" fill={TONGUE} stroke="none" /></g></g>
+          <path data-p="think" d="M74 76 Q78 73 82 76 Q85 78.5 88 75.5" fill="none" />
+          <ellipse data-p="warn" cx="80" cy="76" rx="3.4" ry="4" fill={F} stroke="none" />
           <path data-p="facepalm" d="M73 75 Q80 79.5 87 75" fill="none" />
           <ellipse data-p="stretch" cx="80" cy="76" rx="5" ry="6.2" fill={F} stroke="none" />
-          <g data-p="happy cheer"><path d="M67 69 Q80 89 93 69 Z" fill={F} strokeWidth="2.2" /><ellipse cx="80" cy="80.5" rx="5.5" ry="3" fill={TONGUE} stroke="none" /></g>
-          <ellipse data-p="sleep" cx="80" cy="75" rx="2.8" ry="2.2" fill={F} stroke="none" />
+          <ellipse data-p="sleep" cx="80" cy="76" rx="2.8" ry="2.2" fill={F} stroke="none" />
         </g>
-        {/* Духаа барих гар — нүүрний урд */}
-        <g filter="url(#asst-rough)">
-          <Palm c={F} w={10} />
-          <Palm c={PAPER} w={5.6} />
+
+        {/* Нүүр рүү хүрэх гар + томруулдаг шил */}
+        {OVER.map((a, i) => <ArmShape key={`o${i}`} a={a} />)}
+        {/* Мэдэгдлийн утас — толгойн урд */}
+        <g data-p="notify" stroke={F} strokeWidth="2.6">
+          <rect x="106" y="70" width="22" height="36" rx="5" fill={F} />
+          <rect x="109" y="74" width="16" height="28" rx="2.5" fill="#fff" stroke="none" />
+          <path d="M113 92 Q113 82 117 82 Q121 82 121 92 Z M112 92 L122 92 M116 95 L118 95" fill={A} stroke={A} strokeWidth="1.8" />
+          <circle cx="114" cy="102" r="6.6" fill={W} />
+          <path d="M132 70 L137 65 M133 78 L140 77 M129 64 L130 58" stroke={A} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+        <g data-p="search" stroke={F}>
+          <path d="M102 83 L94 72" strokeWidth="6" strokeLinecap="round" />
+          <circle cx="86" cy="60" r="14" fill="#cfe8f7" fillOpacity=".55" strokeWidth="4" />
+          <path d="M79 54 Q82 50 87 50" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
         </g>
       </g>
 
-      <g data-p="listen" fill={A}><rect className="bar" x="18" y="58" width="4" height="16" rx="2" /><rect className="bar" x="25" y="54" width="4" height="24" rx="2" /><rect className="bar" x="32" y="60" width="4" height="12" rx="2" /></g>
-      <g data-p="think" fill="var(--muted)"><circle className="dot" cx="38" cy="30" r="3" /><circle className="dot" cx="28" cy="19" r="4.3" /><circle className="dot" cx="16" cy="7" r="5.6" /></g>
+      {/* Эргэн тойрны тэмдэгүүд */}
+      <g data-p="listen" fill="none" stroke={A} strokeWidth="3" strokeLinecap="round">
+        <path className="bar" d="M132 74 Q137 81 132 88" /><path className="bar" d="M138 70 Q145 81 138 92" />
+      </g>
+      <g data-p="think"><text className="dot" x="132" y="60" fontFamily="inherit" fontWeight="900" fontSize="26" fill={A}>?</text></g>
+      <g data-p="talk" stroke={A} strokeWidth="2.6">
+        <path d="M122 38 Q122 30 130 30 L146 30 Q154 30 154 38 L154 46 Q154 54 146 54 L134 54 L127 60 L128 54 Q122 53 122 46 Z" fill="#fff" />
+        <circle className="dot" cx="131" cy="42" r="2.4" fill={A} stroke="none" /><circle className="dot" cx="138" cy="42" r="2.4" fill={A} stroke="none" /><circle className="dot" cx="145" cy="42" r="2.4" fill={A} stroke="none" />
+      </g>
+      <g data-p="hello" stroke={F} strokeWidth="2.4" strokeLinecap="round"><path d="M8 62 L14 66 M8 76 L15 76 M14 52 L17 58" /></g>
       <g data-p="warn"><g className="wm"><circle cx="138" cy="48" r="12" fill={A} /><text x="138" y="55" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="19" fill="#fff">!</text></g></g>
-      <g data-p="facepalm"><path className="drop" d="M124 36 Q129 44 129 48 A5 5 0 0 1 119 48 Q119 44 124 36 Z" fill="#7dd3fc" stroke={F} strokeWidth="1.6" /></g>
-      <g data-p="happy cheer" fill="var(--green)">
-        <path className="sp" d="M134 36 l2.5 6.5 6.5 2.5 -6.5 2.5 -2.5 6.5 -2.5 -6.5 -6.5 -2.5 6.5 -2.5z" />
-        <path className="sp" d="M26 30 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" />
-        <path className="sp" d="M122 10 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6z" />
+      <g data-p="facepalm"><path className="drop" d="M124 40 Q129 48 129 52 A5 5 0 0 1 119 52 Q119 48 124 40 Z" fill="#7dd3fc" stroke={F} strokeWidth="1.6" /></g>
+      <g data-p="cheer happy">
+        <rect className="sp" x="18" y="40" width="6" height="3" rx="1.5" fill="#f59e0b" transform="rotate(-30 21 41)" />
+        <rect className="sp" x="136" y="44" width="6" height="3" rx="1.5" fill="#22c55e" transform="rotate(25 139 45)" />
+        <rect className="sp" x="30" y="20" width="6" height="3" rx="1.5" fill="#a855f7" transform="rotate(40 33 21)" />
+        <rect className="sp" x="126" y="16" width="6" height="3" rx="1.5" fill="#ef4444" transform="rotate(-20 129 17)" />
+        <rect className="sp" x="142" y="70" width="6" height="3" rx="1.5" fill="#3b82f6" transform="rotate(60 145 71)" />
+        <rect className="sp" x="14" y="76" width="6" height="3" rx="1.5" fill={A} transform="rotate(10 17 77)" />
       </g>
       <g data-p="sleep" fill="var(--muted)" fontFamily="inherit" fontWeight="900">
-        <text className="zz" x="112" y="36" fontSize="14">z</text><text className="zz" x="123" y="22" fontSize="18">z</text><text className="zz" x="135" y="8" fontSize="23">Z</text>
+        <text className="zz" x="30" y="40" fontSize="14">z</text><text className="zz" x="17" y="26" fontSize="18">z</text><text className="zz" x="2" y="12" fontSize="23">Z</text>
       </g>
     </svg>
   )
