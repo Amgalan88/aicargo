@@ -2992,7 +2992,7 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .asst-av[data-s="think"] .dot { animation: asst-dot 1.2s infinite; }
 .asst-av .dot:nth-child(2) { animation-delay: .2s } .asst-av .dot:nth-child(3) { animation-delay: .4s }
 @keyframes asst-dot { 0%, 100% { opacity: .3 } 40% { opacity: 1 } }
-.asst-av .wm { transform-origin: 128px 30px; }
+.asst-av .wm { transform-origin: 138px 48px; }
 .asst-av[data-s="warn"] .wm { animation: asst-wm .8s ease-in-out infinite alternate; }
 @keyframes asst-wm { from { transform: scale(.9) } to { transform: scale(1.08) } }
 .asst-av .sp { transform-origin: center; }

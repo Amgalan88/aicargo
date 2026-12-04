@@ -12,6 +12,13 @@ export type AssistantPose =
   // Сул үедээ санамсаргүй хийх үйлдлүүд (амьд мэт)
   | 'sit' | 'read' | 'tea' | 'stretch'
 
+// Шинэ жилийн улирал (УБ цагаар 12/1 – 1/15): Санта малгай өмснө
+function newYearSeason(now = new Date()): boolean {
+  const ub = new Date(now.getTime() + 8 * 3600_000)
+  const m = ub.getUTCMonth() + 1, d = ub.getUTCDate()
+  return m === 12 || (m === 1 && d <= 15)
+}
+
 // Зогсож байгаа байрлалууд (суугаагүй) — хөл, пүүз эдгээрт харагдана
 const STAND = 'idle hello listen think talk warn happy sleep cheer facepalm point walk tea stretch'
 
@@ -140,6 +147,15 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
           <rect x="58" y="89" width="10" height="7.5" rx="3.7" fill={F} stroke="none" />
         </g>
         <circle className="led" cx="41.5" cy="56" r="2.3" />
+        {/* Шинэ жилийн Санта малгай — толгой, чихэвчний дээгүүр, баруун тийш унжсан */}
+        {newYearSeason() && (
+          <g className="hat" filter="url(#asst-rough)" stroke={F} strokeWidth="2.6" strokeLinejoin="round">
+            <path d="M52 35 Q56 11 82 6 Q104 2 117 15 L127 27 Q114 21 106 25 Q109 30 108 35 Z" fill="#d93a32" />
+            <path d="M70 12 Q80 9 90 10" fill="none" stroke="#fff" strokeWidth="1.6" opacity=".35" />
+            <rect x="47" y="29" width="66" height="11" rx="5.5" fill="#fff" />
+            <circle cx="128" cy="28" r="6.5" fill="#fff" />
+          </g>
+        )}
 
         <g fill={A} opacity=".22"><ellipse cx="62" cy="72" rx="6" ry="3.4" /><ellipse cx="98" cy="72" rx="6" ry="3.4" /></g>
         {/* Хөмсөг — зузаан, илэрхийлэлтэй */}
@@ -183,7 +199,7 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
 
       <g data-p="listen" fill={A}><rect className="bar" x="18" y="58" width="4" height="16" rx="2" /><rect className="bar" x="25" y="54" width="4" height="24" rx="2" /><rect className="bar" x="32" y="60" width="4" height="12" rx="2" /></g>
       <g data-p="think" fill="var(--muted)"><circle className="dot" cx="38" cy="30" r="3" /><circle className="dot" cx="28" cy="19" r="4.3" /><circle className="dot" cx="16" cy="7" r="5.6" /></g>
-      <g data-p="warn"><g className="wm"><circle cx="134" cy="30" r="13" fill={A} /><text x="134" y="37" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="20" fill="#fff">!</text></g></g>
+      <g data-p="warn"><g className="wm"><circle cx="138" cy="48" r="12" fill={A} /><text x="138" y="55" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="19" fill="#fff">!</text></g></g>
       <g data-p="facepalm"><path className="drop" d="M124 36 Q129 44 129 48 A5 5 0 0 1 119 48 Q119 44 124 36 Z" fill="#7dd3fc" stroke={F} strokeWidth="1.6" /></g>
       <g data-p="happy cheer" fill="var(--green)">
         <path className="sp" d="M134 36 l2.5 6.5 6.5 2.5 -6.5 2.5 -2.5 6.5 -2.5 -6.5 -6.5 -2.5 6.5 -2.5z" />
