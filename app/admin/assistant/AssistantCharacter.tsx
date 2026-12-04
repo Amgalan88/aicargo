@@ -17,8 +17,8 @@ export type AssistantPose =
   // Сул үеийн үйлдлүүд
   | 'sit' | 'read' | 'tea' | 'stretch' | 'phone'
 
-const F = '#1f1a17'        // хүрээ
-const W = '#ffffff'        // бие
+const F = '#3a302a'        // хүрээ (хар биш — зөөлөн)
+const W = '#fdfcfa'        // бие
 const A = 'var(--accent)'  // чихэвч, AI тэмдэг
 const SHOE = '#8b4a2b'
 const CHEEK = '#f7b4ad'
@@ -38,9 +38,9 @@ type Arm = { p: string; d: string; h?: [number, number]; cls?: string }
 const DOWN_L = 'M64 104 L58 126 L58 140', DOWN_R = 'M96 104 L102 126 L102 140'
 const ARMS: Arm[] = [
   // Зүүн гар
-  { p: 'sleep listen talk search facepalm tea', d: DOWN_L, h: [58, 142] },
+  { p: 'idle sleep listen talk search facepalm tea', d: DOWN_L, h: [58, 142] },
   { p: 'walk', d: DOWN_L, h: [58, 142], cls: 'swing l' },
-  { p: 'idle happy', d: 'M64 104 L60 124 L74 132', h: [76, 132] },
+  { p: 'happy', d: 'M64 104 L60 124 L74 132', h: [76, 132] },
   { p: 'hello', d: 'M64 104 L42 96 L26 74', h: [25, 71], cls: 'wv' },
   { p: 'think', d: 'M64 104 L70 124 L92 122', h: [94, 121] },
   { p: 'warn point success', d: 'M64 104 L54 122 L64 132', h: [65, 133] },
@@ -51,9 +51,9 @@ const ARMS: Arm[] = [
   { p: 'sit', d: 'M64 104 L52 124 L54 136', h: [54, 138] },
   { p: 'read', d: 'M64 104 L60 124 L68 118' },
   // Баруун гар
-  { p: 'sleep hello box', d: DOWN_R, h: [102, 142] },
+  { p: 'idle sleep hello', d: DOWN_R, h: [102, 142] },
   { p: 'walk', d: DOWN_R, h: [102, 142], cls: 'swing r' },
-  { p: 'idle happy', d: 'M96 104 L100 124 L86 132', h: [84, 132] },
+  { p: 'happy', d: 'M96 104 L100 124 L86 132', h: [84, 132] },
   { p: 'talk', d: 'M96 104 L112 116 L124 106', h: [126, 104], cls: 'gest' },
   { p: 'listen', d: 'M96 104 L114 112 L121 88', h: [122, 85] },
   { p: 'warn', d: 'M96 104 L106 122 L96 132', h: [95, 133] },
@@ -80,7 +80,8 @@ function ArmShape({ a }: { a: Arm }) {
       <g className={a.cls}>
         <path d={a.d} fill="none" stroke={F} strokeWidth={OUT} strokeLinecap="round" strokeLinejoin="round" />
         <path d={a.d} fill="none" stroke={W} strokeWidth={IN} strokeLinecap="round" strokeLinejoin="round" />
-        {a.h && <circle cx={a.h[0]} cy={a.h[1]} r="6.8" fill={W} stroke={F} strokeWidth="2.6" />}
+        <path d={a.d} fill="none" stroke="#000" strokeOpacity=".06" strokeWidth={IN / 2.4} strokeLinecap="round" strokeLinejoin="round" transform="translate(1.6 1.2)" />
+        {a.h && <circle cx={a.h[0]} cy={a.h[1]} r="6.8" fill="url(#ag-ball)" stroke={F} strokeWidth="2.4" />}
       </g>
     </g>
   )
@@ -102,7 +103,17 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
   const hat = newYearSeason()
   return (
     <svg ref={ref} className="asst-av" data-s={pose} viewBox="0 0 160 215" aria-hidden="true">
-      <ellipse className="shadow" cx="80" cy="203" rx="34" ry="5" fill="var(--text)" opacity=".1" />
+      <defs>
+        {/* Зөөлөн гэрэл сүүдэр — зүүн дээрээс гэрэлтэй, баруун доош сүүдэртэй */}
+        <radialGradient id="ag-head" cx="36%" cy="30%" r="80%"><stop offset="0" stopColor="#ffffff" /><stop offset=".62" stopColor="#f6f3ef" /><stop offset="1" stopColor="#dcd6ce" /></radialGradient>
+        <linearGradient id="ag-body" x1="0" y1="0" x2="1" y2=".4"><stop offset="0" stopColor="#ffffff" /><stop offset=".55" stopColor="#f5f2ee" /><stop offset="1" stopColor="#d9d3ca" /></linearGradient>
+        <radialGradient id="ag-ball" cx="35%" cy="30%" r="75%"><stop offset="0" stopColor="#ffffff" /><stop offset=".7" stopColor="#f1ede8" /><stop offset="1" stopColor="#d8d1c8" /></radialGradient>
+        <linearGradient id="ag-shoe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a8623a" /><stop offset="1" stopColor="#6c381d" /></linearGradient>
+        <linearGradient id="ag-hat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f0544b" /><stop offset="1" stopColor="#b5241d" /></linearGradient>
+        <radialGradient id="ag-shine" cx="50%" cy="50%" r="50%"><stop offset="0" stopColor="#fff" stopOpacity=".85" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
+        <filter id="ag-blur" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="2.6" /></filter>
+      </defs>
+      <ellipse className="shadow" cx="80" cy="200" rx="34" ry="6" fill="var(--text)" opacity=".16" filter="url(#ag-blur)" />
       <g className="fig" strokeLinejoin="round">
         {/* Сандал (суух, унших) — биеийн ард */}
         <g data-p="sit read" stroke={F} strokeWidth="2.6">
@@ -117,18 +128,21 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
         <g className="step l">
           <path d="M72 146 L70 182" stroke={F} strokeWidth="15" strokeLinecap="round" />
           <path d="M72 146 L70 182" stroke={W} strokeWidth="10" strokeLinecap="round" />
-          <path d="M56 194 Q56 180 69 180 Q81 180 81 194 Z" fill={SHOE} stroke={F} strokeWidth="2.6" />
+          <path d="M74 148 L72.5 180" stroke="#000" strokeOpacity=".07" strokeWidth="3.4" strokeLinecap="round" />
+          <path d="M56 194 Q56 180 69 180 Q81 180 81 194 Z" fill="url(#ag-shoe)" stroke={F} strokeWidth="2.4" />
           <path d="M57 191 L80 191" stroke="#c98a5e" strokeWidth="2.2" />
         </g>
         <g className="step r">
           <path d="M88 146 L90 182" stroke={F} strokeWidth="15" strokeLinecap="round" />
           <path d="M88 146 L90 182" stroke={W} strokeWidth="10" strokeLinecap="round" />
-          <path d="M79 194 Q79 180 91 180 Q104 180 104 194 Z" fill={SHOE} stroke={F} strokeWidth="2.6" />
+          <path d="M90 148 L92.5 180" stroke="#000" strokeOpacity=".07" strokeWidth="3.4" strokeLinecap="round" />
+          <path d="M79 194 Q79 180 91 180 Q104 180 104 194 Z" fill="url(#ag-shoe)" stroke={F} strokeWidth="2.4" />
           <path d="M80 191 L103 191" stroke="#c98a5e" strokeWidth="2.2" />
         </g>
 
         {/* Бие + AI тэмдэг */}
-        <rect x="61" y="94" width="38" height="58" rx="14" fill={W} stroke={F} strokeWidth="3" />
+        <rect x="61" y="94" width="38" height="58" rx="14" fill="url(#ag-body)" stroke={F} strokeWidth="2.8" />
+        <ellipse cx="70" cy="128" rx="4" ry="12" fill="url(#ag-shine)" opacity=".7" />
         <rect x="71" y="104" width="18" height="13" rx="3.5" fill={A} />
         <text x="80" y="114" textAnchor="middle" fontFamily="inherit" fontWeight="900" fontSize="9" fill="#fff">AI</text>
 
@@ -168,13 +182,16 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
         </g>
 
         {/* Толгой */}
-        <rect x="44" y="24" width="72" height="68" rx="24" fill={W} stroke={F} strokeWidth="3.2" />
+        <rect x="44" y="24" width="72" height="68" rx="24" fill="url(#ag-head)" stroke={F} strokeWidth="2.9" />
+        <ellipse cx="57" cy="78" rx="7" ry="4" fill="url(#ag-shine)" opacity=".6" />
         {/* Чихэвч */}
         <path d="M40 62 A40 40 0 0 1 120 62" fill="none" stroke={F} strokeWidth="5" strokeLinecap="round" />
         <rect x="33" y="47" width="15" height="31" rx="7.5" fill={A} stroke={F} strokeWidth="2.8" />
         <rect x="112" y="47" width="15" height="31" rx="7.5" fill={A} stroke={F} strokeWidth="2.8" />
-        <rect x="37" y="53" width="6" height="19" rx="3" fill="#000" opacity=".18" />
-        <rect x="117" y="53" width="6" height="19" rx="3" fill="#000" opacity=".18" />
+        <rect x="37" y="53" width="6" height="19" rx="3" fill="#000" opacity=".2" />
+        <rect x="117" y="53" width="6" height="19" rx="3" fill="#000" opacity=".2" />
+        <ellipse cx="38" cy="52" rx="2.6" ry="4" fill="#fff" opacity=".45" />
+        <ellipse cx="117" cy="52" rx="2.6" ry="4" fill="#fff" opacity=".45" />
         <path d="M40 77 Q42 92 58 92" fill="none" stroke={F} strokeWidth="3" strokeLinecap="round" />
         <rect x="56" y="88" width="10" height="7.5" rx="3.7" fill={F} />
         <circle className="led" cx="40.5" cy="52" r="2.2" />
@@ -182,7 +199,7 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
         {/* Санта малгай */}
         {hat && (
           <g stroke={F} strokeWidth="2.6">
-            <path d="M48 31 Q52 6 82 2 Q106 -1 120 12 L130 24 Q117 18 109 22 Q112 27 112 31 Z" fill={RED} />
+            <path d="M48 31 Q52 6 82 2 Q106 -1 120 12 L130 24 Q117 18 109 22 Q112 27 112 31 Z" fill="url(#ag-hat)" />
             <path d="M68 9 Q80 5 92 6" fill="none" stroke="#fff" strokeWidth="1.8" opacity=".35" />
             <rect x="42" y="25" width="76" height="13" rx="6.5" fill="#fff" />
             <circle cx="131" cy="25" r="7" fill="#fff" />
