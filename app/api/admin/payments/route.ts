@@ -4,6 +4,7 @@ import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
 import { logAdminAction } from '@/lib/audit'
 import { cargoBylAccount } from '@/lib/byl'
 import { getPaySettings } from '@/lib/customer-pay'
+import { cleanTimes, splitTimes } from '@/lib/delivery-time'
 
 // Хэрэглэгчдийн QPay төлбөр, хүргэлтийн захиалга.
 // GET — жагсаалт + тохиргоо, PUT — тохиргоо (эзэмшигч), PATCH { id } — «Хүргэсэн» / «Шийдсэн»
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
   if (g.error) return g.error
   const select = {
     id: true, userName: true, phone: true, kind: true, status: true, items: true, goodsMnt: true, deliveryMnt: true, amount: true,
-    address: true, note: true, bylInvoiceId: true, paidAt: true, decidedAt: true, decidedByName: true,
+    address: true, note: true, bylInvoiceId: true, paidAt: true, departAt: true, decidedAt: true, decidedByName: true,
   } as const
   const [settings, todo, done] = await Promise.all([
     getPaySettings(g.cargoId),
@@ -40,12 +41,14 @@ export async function PUT(req: NextRequest) {
   if (fee !== null && (!Number.isInteger(fee) || fee < 0 || fee > 1_000_000)) return NextResponse.json({ error: 'Хүргэлтийн үнэ 0–1,000,000₮ байна' }, { status: 400 })
   const pct = Number(body.deliveryPct || 0)
   if (!Number.isInteger(pct) || pct < 0 || pct > 100) return NextResponse.json({ error: 'Хүргэлтийн хувь 0–100 байна' }, { status: 400 })
+  const times = cleanTimes(body.deliveryTimes ?? [])
+  if (times === null) return NextResponse.json({ error: 'Хүргэлт гарах цаг буруу байна' }, { status: 400 })
   // Зөвхөн хувь бичсэн бол доод үнэгүй хүргэлт
-  const data = { enabled: body.enabled === true, deliveryFee: fee ?? (pct > 0 ? 0 : null), deliveryPct: pct }
+  const data = { enabled: body.enabled === true, deliveryFee: fee ?? (pct > 0 ? 0 : null), deliveryPct: pct, deliveryTimes: times }
   await prisma.customerPaySettings.upsert({ where: { cargoId: g.cargoId }, create: { cargoId: g.cargoId, ...data }, update: data })
   await logAdminAction(prisma, {
     cargoId: g.cargoId, userId: g.admin.userId, userName: g.admin.name, action: 'customer-pay:settings',
-    detail: `QPay төлбөр ${data.enabled ? 'асаалттай' : 'унтраалттай'} · хүргэлт ${data.deliveryFee === null ? 'байхгүй' : `${pct}%, доод тал нь ${data.deliveryFee.toLocaleString('en-US')}₮`}`,
+    detail: `QPay төлбөр ${data.enabled ? 'асаалттай' : 'унтраалттай'} · хүргэлт ${data.deliveryFee === null ? 'байхгүй' : `${pct}%, доод тал нь ${data.deliveryFee.toLocaleString('en-US')}₮`}${times ? ` · гарах цаг ${splitTimes(times).join(', ')}` : ''}`,
   })
   return NextResponse.json({ settings: data })
 }

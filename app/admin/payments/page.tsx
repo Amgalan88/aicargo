@@ -2,18 +2,20 @@
 // Хэрэглэгчдийн QPay төлбөр: хүргэх ачаа, шалгах төлбөр, төлөгдсөн жагсаалт, тохиргоо.
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, ChevronDown, Phone, Truck, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, Clock, Phone, Plus, X, Truck, TriangleAlert } from 'lucide-react'
+import { departParts, splitTimes } from '@/lib/delivery-time'
 
 interface Payment {
   id: number; userName: string; phone: string; kind: string; status: string
-  items: { id: number; trackCode: string; description?: string | null; price: number }[]
+  items: { id: number; trackCode: string; description?: string | null; price: number; deliveryFee?: number | null }[]
   goodsMnt: number; deliveryMnt: number; amount: number; address: string | null; note: string | null; bylInvoiceId: number | null
-  paidAt: string | null; decidedAt: string | null; decidedByName: string | null
+  paidAt: string | null; departAt: string | null; decidedAt: string | null; decidedByName: string | null
 }
-interface Data { canEdit: boolean; settings: { enabled: boolean; deliveryFee: number | null; deliveryPct: number }; todo: Payment[]; done: Payment[] }
+interface Data { canEdit: boolean; settings: { enabled: boolean; deliveryFee: number | null; deliveryPct: number; deliveryTimes: string }; todo: Payment[]; done: Payment[] }
 
 const tg = (n: number) => '₮' + n.toLocaleString('en-US')
 const when = (iso: string | null) => { if (!iso) return ''; const d = new Date(new Date(iso).getTime() + 8 * 3600_000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}` }
+const departLabel = (iso: string) => { const d = departParts(iso); return `Гарах цаг: ${d.day === 0 ? 'өнөөдөр' : d.day === 1 ? 'маргааш' : d.date} ${d.time}` }
 
 export default function PaymentsPage() {
   const [data, setData] = useState<Data | null>(null)
@@ -22,6 +24,7 @@ export default function PaymentsPage() {
   const [enabled, setEnabled] = useState(false)
   const [fee, setFee] = useState('')
   const [pct, setPct] = useState('')
+  const [times, setTimes] = useState<string[]>([])
   const [busy, setBusy] = useState<number | 'save' | null>(null)
 
   const load = useCallback(async () => {
@@ -32,7 +35,7 @@ export default function PaymentsPage() {
     return d as Data
   }, [])
   useEffect(() => {
-    load().then(d => { if (d) { setEnabled(d.settings.enabled); setFee(d.settings.deliveryFee?.toString() ?? ''); setPct(d.settings.deliveryPct ? String(d.settings.deliveryPct) : '') } })
+    load().then(d => { if (d) { setEnabled(d.settings.enabled); setFee(d.settings.deliveryFee?.toString() ?? ''); setPct(d.settings.deliveryPct ? String(d.settings.deliveryPct) : ''); setTimes(splitTimes(d.settings.deliveryTimes)) } })
     // Хуудас нээлттэй байхад шинэ төлбөр өөрөө гарч ирнэ
     const id = setInterval(() => { if (!document.hidden) load() }, 20_000)
     return () => clearInterval(id)
@@ -41,10 +44,11 @@ export default function PaymentsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy('save')
-    const res = await fetch('/api/admin/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, deliveryFee: fee === '' ? null : Number(fee), deliveryPct: Number(pct) }) })
+    const res = await fetch('/api/admin/payments', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, deliveryFee: fee === '' ? null : Number(fee), deliveryPct: Number(pct), deliveryTimes: times }) })
     setBusy(null)
     if (!res.ok) { toast.error((await res.json().catch(() => ({}))).error || 'Хадгалж чадсангүй'); return }
     toast.success('Хадгаллаа')
+    setTimes(splitTimes((await res.json()).settings.deliveryTimes))
     load()
   }
   async function finish(p: Payment) {
@@ -74,7 +78,7 @@ export default function PaymentsPage() {
           </summary>
           <div className="qa-detail">
             {p.items.map(i => (
-              <div key={i.id} className="qa-item"><span>{i.description || 'Тайлбаргүй'}<small>{i.trackCode}</small></span><b>{tg(i.price)}</b></div>
+              <div key={i.id} className="qa-item"><span>{i.description || 'Тайлбаргүй'}<small>{i.trackCode}{p.kind === 'DELIVERY' && i.deliveryFee != null && ` · хүргэлт ${tg(i.deliveryFee)}`}</small></span><b>{tg(i.price)}</b></div>
             ))}
             <div><span>Ачааны дүн</span><span>{tg(p.goodsMnt + Math.max(0, discount))}</span></div>
             {discount > 0 && <div><span>Хөнгөлөлт</span><span>−{tg(discount)}</span></div>}
@@ -86,6 +90,7 @@ export default function PaymentsPage() {
           </div>
         </details>
         {p.address && <p className="qa-addr"><Truck size={15} />{p.address}</p>}
+        {p.status === 'TO_DELIVER' && p.departAt && <p className={`qa-addr${new Date(p.departAt) < new Date() ? ' late' : ''}`}><Clock size={15} />{departLabel(p.departAt)}</p>}
         {p.note && <p className="qa-warn"><TriangleAlert size={15} />{p.note}.{open && ' Ачааг нь олгох эсвэл мөнгийг нь буцаагаад «Шийдсэн» дарна уу.'}</p>}
         {open && (
           <div className="qa-foot">
@@ -111,7 +116,18 @@ export default function PaymentsPage() {
           <label className="qa-fee">Хүргэлтийн доод үнэ ₮
             <input className="input" inputMode="numeric" placeholder="хоосон бол хүргэлтгүй" value={fee} onChange={e => setFee(e.target.value.replace(/\D/g, '').slice(0, 7))} />
           </label>
+          <fieldset className="qa-times">
+            <legend>Хүргэлт гарах цаг{times.length > 0 && `, өдөрт ${times.length} удаа`}</legend>
+            {times.map((t, i) => (
+              <span key={i}>
+                <input className="input" type="time" required aria-label={`${i + 1}-р хүргэлт гарах цаг`} value={t} onChange={e => setTimes(l => l.map((x, j) => (j === i ? e.target.value : x)))} />
+                <button type="button" aria-label="Цаг хасах" onClick={() => setTimes(l => l.filter((_, j) => j !== i))}><X size={16} /></button>
+              </span>
+            ))}
+            {times.length < 12 && <button type="button" className="btn-ghost btn-sm" onClick={() => setTimes(l => [...l, l.length ? '' : '17:00'])}><Plus size={15} />Цаг нэмэх</button>}
+          </fieldset>
           <button className="btn btn-sm" disabled={busy === 'save'}>Хадгалах</button>
+          <p className="qa-none">Том ачааны хүргэлтийн үнийг «Ирсэн» хэсэгт ачаагаа бүртгэх эсвэл засахдаа гараар бичнэ.</p>
         </form>
       )}
       <h2 className="qa-h">Хийх ажил{data.todo.length ? ` (${data.todo.length})` : ''}</h2>

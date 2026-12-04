@@ -50,6 +50,7 @@ interface Shipment {
   status: string
   adminPrice: number | null
   adminNote: string | null
+  deliveryFee?: number | null
   createdAt: string
   updatedAt: string
   ereenArrivedAt?: string | null
@@ -390,7 +391,7 @@ export default function OrdersClient({
   loyalty?: CustomerLoyaltyView | null
   paid?: Record<number, ShipmentPaid>
   // Карго QPay төлбөр асаасан бол (lib/customer-pay)
-  pay?: { deliveryFee: number | null; deliveryPct: number } | null
+  pay?: { deliveryFee: number | null; deliveryPct: number; deliveryTimes: string } | null
 }) {
   const router = useRouter()
   const [lang, setLang] = useUserLang()
@@ -1042,7 +1043,7 @@ export default function OrdersClient({
           const priced = arrived.filter(s => Number(s.adminPrice) > 0)
           return (
             <PayPanel
-              shipments={priced.map(s => ({ id: s.id, trackCode: s.trackCode, description: s.description, price: amountOf(s, vipPct).final }))}
+              shipments={priced.map(s => ({ id: s.id, trackCode: s.trackCode, description: s.description, price: amountOf(s, vipPct).final, deliveryFee: s.deliveryFee ?? null }))}
               unpriced={arrived.length - priced.length}
               rate={pay}
               lang={lang}

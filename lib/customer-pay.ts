@@ -5,11 +5,12 @@
 import { prisma } from '@/lib/prisma'
 import { cargoBylAccount, createInvoice, getInvoice } from '@/lib/byl'
 import { deliveryFeeFor, type DeliveryRate } from '@/lib/delivery-fee'
+import { nextDeparture } from '@/lib/delivery-time'
 import { LoyaltyError, performHandover, quoteHandover } from '@/lib/loyalty'
 
 export type PayKind = 'PICKUP' | 'DELIVERY'
-export interface PayItem { id: number; trackCode: string; description: string | null; price: number }
-export interface PaySettings extends DeliveryRate { enabled: boolean }
+export interface PayItem { id: number; trackCode: string; description: string | null; price: number; deliveryFee: number | null }
+export interface PaySettings extends DeliveryRate { enabled: boolean; deliveryTimes: string }
 
 const REUSE_MS = 20 * 3600_000 // Byl нэхэмжлэх 24 цаг хүчинтэй
 const MAX_PER_DAY = 20
@@ -21,8 +22,8 @@ export class PayError extends Error {
 }
 
 export async function getPaySettings(cargoId: number): Promise<PaySettings> {
-  const s = await prisma.customerPaySettings.findUnique({ where: { cargoId }, select: { enabled: true, deliveryFee: true, deliveryPct: true } })
-  return s ?? { enabled: false, deliveryFee: null, deliveryPct: 0 }
+  const s = await prisma.customerPaySettings.findUnique({ where: { cargoId }, select: { enabled: true, deliveryFee: true, deliveryPct: true, deliveryTimes: true } })
+  return s ?? { enabled: false, deliveryFee: null, deliveryPct: 0, deliveryTimes: '' }
 }
 
 /** Хэрэглэгчид харагдах тохиргоо. Түлхүүргүй эсвэл унтраалттай карго → null */
@@ -59,20 +60,25 @@ export async function createCustomerPayment(args: {
 
   const rows = await prisma.shipment.findMany({
     where: { id: { in: shipmentIds }, userId: user.id, cargoId: cargo.id, status: 'ARRIVED', batchId: null, adminPrice: { gt: 0 } },
-    select: { id: true, trackCode: true, description: true, adminPrice: true }, orderBy: { id: 'asc' },
+    select: { id: true, trackCode: true, description: true, adminNote: true, adminPrice: true, deliveryFee: true }, orderBy: { id: 'asc' },
   })
   if (rows.length !== shipmentIds.length) throw new PayError('Ачааны мэдээлэл өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү', 409, { stale: true })
 
   const quote = await quoteHandover(prisma, { cargoId: cargo.id, actor: { id: user.id, name: user.name, phone: null }, shipmentIds: rows.map(r => r.id) })
   const expectedNet = Object.fromEntries(quote.groups.map(g => [g.ownerKey, g.quote.netMnt]))
   const goodsMnt = Math.round(Object.values(expectedNet).reduce((s, n) => s + n, 0))
-  const deliveryMnt = kind === 'DELIVERY' ? deliveryFeeFor(goodsMnt, cfg) : 0
+  const items: PayItem[] = rows.map(r => ({
+    id: r.id, trackCode: r.trackCode, description: [r.description?.trim(), r.adminNote?.trim()].filter(Boolean).join(' · ') || null,
+    price: Number(r.adminPrice), deliveryFee: r.deliveryFee,
+  }))
+  // Хөнгөлөлттэй бол хувийг хөнгөлсөн дүнгээс бодно
+  const ratio = goodsMnt / items.reduce((s, i) => s + i.price, 0)
+  const deliveryMnt = kind === 'DELIVERY' ? deliveryFeeFor(items.map(i => ({ ...i, price: i.price * ratio })), cfg) : 0
   const amount = goodsMnt + deliveryMnt
   if (amount <= 0) throw new PayError('Төлөх дүн алга')
   // Хэрэглэгчийн дэлгэцэд харагдсан дүнгээс өөр дүн нэхэмжлэхгүй
   if (args.expectedTotal !== undefined && args.expectedTotal !== amount) throw new PayError(`Төлөх дүн ${amount.toLocaleString('en-US')}₮ болж шинэчлэгдлээ. Шалгаад дахин дарна уу`, 409, { total: amount, fee: deliveryMnt })
 
-  const items: PayItem[] = rows.map(r => ({ id: r.id, trackCode: r.trackCode, description: r.description?.trim() || null, price: Number(r.adminPrice) }))
   const pending = await prisma.customerPayment.findMany({ where: { userId: user.id, cargoId: cargo.id, status: 'PENDING' }, orderBy: { id: 'desc' } })
   const key = (p: { kind: string; amount: number; address: string | null; phone: string; items: unknown }) =>
     JSON.stringify([p.kind, p.amount, p.address, p.phone, (p.items as unknown as PayItem[]).map(i => i.id)])
@@ -134,7 +140,8 @@ export async function settleCustomerInvoice(invoiceId: number): Promise<SettleCu
   }
 
   const status = problem ? 'REVIEW' : p.kind === 'DELIVERY' ? 'TO_DELIVER' : 'DONE'
-  const claim = await prisma.customerPayment.updateMany({ where: { id: p.id, status: 'PAID' }, data: { status, note: problem } })
+  const departAt = status === 'TO_DELIVER' ? nextDeparture((await getPaySettings(p.cargoId)).deliveryTimes) : null
+  const claim = await prisma.customerPayment.updateMany({ where: { id: p.id, status: 'PAID' }, data: { status, note: problem, departAt } })
   if (claim.count !== 1) return 'already'
   await prisma.adminAuditLog.create({
     data: {

@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const items = await prisma.customerPayment.findMany({
     where: { userId: user.userId, cargoId: user.cargoId, status: { not: 'CANCELLED' } },
     orderBy: { id: 'desc' }, take: 10,
-    select: { id: true, kind: true, status: true, amount: true, items: true, address: true, phone: true, createdAt: true },
+    select: { id: true, kind: true, status: true, amount: true, items: true, address: true, phone: true, departAt: true, createdAt: true },
   })
   return NextResponse.json({ items: items.map(({ items: list, ...p }) => ({ ...p, count: Array.isArray(list) ? list.length : 0 })) })
 }

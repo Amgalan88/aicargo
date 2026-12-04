@@ -4,6 +4,7 @@ import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
 import { uploadLogo } from '@/lib/cloudinary'
 import { logAdminAction } from '@/lib/audit'
 import { sanitizeExtraAddresses } from '@/lib/ereen-address'
+import { customerPayFor } from '@/lib/customer-pay'
 
 export async function GET(req: NextRequest) {
   const admin = await getVerifiedUserFromRequest(req)
@@ -12,12 +13,15 @@ export async function GET(req: NextRequest) {
 
   const cargo = await (prisma.cargo as any).findUnique({
     where: { id: admin.cargoId! },
-    select: { name: true, logoUrl: true, batchEnabled: true, ereemReceiver: true, ereemPhone: true, ereemRegion: true, ereemAddress: true, ereemTitle: true, ereemAddresses: true, tariff: true, priceCubic: true, priceWeight: true, priceWeightUnit: true, priceWeightTiers: true, announcement: true, contactInfo: true, bankName: true, bankAccountHolder: true, bankAccountNumber: true, bankTransferNote: true, arrivedLabel: true, ereemLabel: true, linkOrdersEnabled: true, dispatchEnabled: true, assistantEnabled: true },
+    select: { id: true, slug: true, name: true, logoUrl: true, batchEnabled: true, ereemReceiver: true, ereemPhone: true, ereemRegion: true, ereemAddress: true, ereemTitle: true, ereemAddresses: true, tariff: true, priceCubic: true, priceWeight: true, priceWeightUnit: true, priceWeightTiers: true, announcement: true, contactInfo: true, bankName: true, bankAccountHolder: true, bankAccountNumber: true, bankTransferNote: true, arrivedLabel: true, ereemLabel: true, linkOrdersEnabled: true, dispatchEnabled: true, assistantEnabled: true },
   })
   // Хандаж буй хэрэглэгчийн эрхийн мэдээллийг хамт буцаана — клиент юуг
   // disable хийхээ мэдэх ёстой (утгыг нь биш, зөвхөн засах эрхийг хязгаарлана).
+  // Хүргэлттэй карго бол ачаанд хүргэлтийн үнэ гараар бичих талбар гарна
+  const pay = cargo ? await customerPayFor(cargo).catch(() => null) : null
   return NextResponse.json({
     ...cargo,
+    deliveryOn: pay?.deliveryFee != null,
     isStaffAdmin: admin.isStaffAdmin,
     canEditBank: admin.canEditBank,
     canEditAddress: admin.canEditAddress,

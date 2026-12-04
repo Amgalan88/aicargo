@@ -9,6 +9,7 @@ import { notifyArrivedForCargo } from '@/lib/push'
 import { parseArrivedCode } from '@/lib/track-code'
 import { parseStaffPrice, planTrackCodeEdit } from '@/lib/track-code-edit'
 import { parsePhone } from '@/lib/phone'
+import { parseDeliveryFee } from '@/lib/delivery-fee'
 import { resolveImportOwners } from '@/lib/import-owner'
 import { ubDayRange } from '@/lib/ub-date'
 import { importLimitError } from '@/lib/import-limits'
@@ -146,10 +147,12 @@ export async function POST(req: NextRequest) {
   if (!admin) return unauthorized()
   if (admin.role !== 'ADMIN') return forbidden()
 
-  const { trackCode, adminPrice, adminNote, phone: manualPhone, dispatchId: dispatchRaw, allowNoPhone, via } = await req.json()
+  const { trackCode, adminPrice, adminNote, phone: manualPhone, dispatchId: dispatchRaw, allowNoPhone, via, deliveryFee: deliveryRaw } = await req.json()
   if (!trackCode) {
     return NextResponse.json({ error: 'Трак код оруулна уу' }, { status: 400 })
   }
+  const deliveryFee = parseDeliveryFee(deliveryRaw)
+  if (deliveryFee === undefined) return NextResponse.json({ error: 'Хүргэлтийн үнэ буруу байна' }, { status: 400 })
 
   const code = parseArrivedCode(trackCode)
   if (!code) return NextResponse.json({ error: 'Трак код 6–60 тэмдэгт, зөвхөн үсэг, тоо, зураас байна' }, { status: 400 })
@@ -197,6 +200,10 @@ export async function POST(req: NextRequest) {
   }
 
   const shipment = scan.shipment
+  if (deliveryFee !== null) {
+    await prisma.shipment.update({ where: { id: shipment.id }, data: { deliveryFee } })
+    shipment.deliveryFee = deliveryFee
+  }
   checkCrossCargoOnImport([{ trackCode: code, phone: shipment.phone, status: 'ARRIVED' }], cargoId).catch(console.error)
 
   if (shipment.userId) {
@@ -208,7 +215,7 @@ export async function POST(req: NextRequest) {
     action: scan.manualNoPhone ? MANUAL_NO_PHONE_AUDIT_ACTION : 'shipment:register-arrived',
     detail: scan.manualNoPhone
       ? manualNoPhoneAuditDetail(code, shipment.adminPrice)
-      : `${code}${shipment.phone ? ' · ' + shipment.phone : ''}${shipment.adminPrice != null ? ' · ' + Number(shipment.adminPrice).toLocaleString() + '₮' : ''}${via === 'assistant' ? ' · AI туслахаар (зургаас)' : ''}`,
+      : `${code}${shipment.phone ? ' · ' + shipment.phone : ''}${shipment.adminPrice != null ? ' · ' + Number(shipment.adminPrice).toLocaleString() + '₮' : ''}${deliveryFee !== null ? ` · хүргэлт ${deliveryFee.toLocaleString('en-US')}₮` : ''}${via === 'assistant' ? ' · AI туслахаар (зургаас)' : ''}`,
   })
 
   // Ачилт сонгосон бол (туршилт): энэ код ачилтад байсан эсэх
@@ -224,12 +231,15 @@ export async function PATCH(req: NextRequest) {
   if (!admin) return unauthorized()
   if (admin.role !== 'ADMIN') return forbidden()
 
-  const { id, adminPrice, adminNote, phone, trackCode, via } = await req.json()
+  const { id, adminPrice, adminNote, phone, trackCode, via, deliveryFee: deliveryRaw } = await req.json()
   if (!id) return NextResponse.json({ error: 'ID шаардлагатай' }, { status: 400 })
+  // Ирүүлээгүй бол хөндөхгүй, хоосон бол гараар тавьсныг арилгана
+  const deliveryFee = deliveryRaw === undefined ? undefined : parseDeliveryFee(deliveryRaw)
+  if (deliveryRaw !== undefined && deliveryFee === undefined) return NextResponse.json({ error: 'Хүргэлтийн үнэ буруу байна' }, { status: 400 })
 
   const before = await prisma.shipment.findFirst({
     where: { id: Number(id), cargoId: admin.cargoId! },
-    select: { trackCode: true, adminPrice: true, phone: true, adminNote: true, status: true, updatedAt: true, userId: true, user: { select: { phone: true } } },
+    select: { trackCode: true, adminPrice: true, phone: true, adminNote: true, deliveryFee: true, status: true, updatedAt: true, userId: true, user: { select: { phone: true } } },
   })
   // Трак код: бүртгэлтэй ижил цэвэрлэгээ, давхардал зөвхөн энэ карго. Өөр каргоны id — 404.
   let nextTrack: { code: string; changed: boolean } | null = null
@@ -283,6 +293,7 @@ export async function PATCH(req: NextRequest) {
         ...(nextTrack?.changed ? { trackCode: nextTrack.code } : {}),
         ...(adminPrice !== undefined ? { adminPrice: nextPrice } : {}),
         adminNote: adminNote !== undefined ? (adminNote || null) : undefined,
+        deliveryFee,
         phone: newPhone,
         ...(newUserId !== undefined ? { userId: newUserId } : {}),
       },
@@ -312,6 +323,7 @@ export async function PATCH(req: NextRequest) {
     if (Number(before.adminPrice ?? 0) !== Number(shipment.adminPrice ?? 0)) changes.push(`үнэ ${tg(before.adminPrice)} → ${tg(shipment.adminPrice)}`)
     if ((before.phone ?? '') !== (shipment.phone ?? '')) changes.push(`утас ${before.phone || '—'} → ${shipment.phone || '—'}`)
     if ((before.adminNote ?? '') !== (shipment.adminNote ?? '')) changes.push('тэмдэглэл')
+    if (before.deliveryFee !== shipment.deliveryFee) changes.push(`хүргэлт ${before.deliveryFee == null ? 'хувиар' : tg(before.deliveryFee)} → ${shipment.deliveryFee == null ? 'хувиар' : tg(shipment.deliveryFee)}`)
     if ((before.userId ?? null) !== (shipment.userId ?? null)) changes.push(`эзэн ${before.user?.phone || '—'} → ${shipment.userId ? shipment.phone : 'бүртгэлгүй'}`)
     if (changes.length) {
       auditLater({

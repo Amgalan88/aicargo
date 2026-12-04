@@ -67,6 +67,7 @@ export async function GET(req: NextRequest) {
       phone: true,
       adminPrice: true,
       adminNote: true,
+      deliveryFee: true,
       createdAt: true,
       updatedAt: true,
       description: true,

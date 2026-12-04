@@ -3085,7 +3085,7 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .qp-active small { color: var(--muted); overflow-wrap: anywhere; }
 .qp { max-height: 92dvh; overflow-y: auto; display: grid; gap: 0.8rem; }
 .qp .ins-head { margin: 0; }
-.qp-list { max-height: 34dvh; overflow-y: auto; border-block: 1px solid var(--border); }
+.qp-list { max-height: 26dvh; overflow-y: auto; border-block: 1px solid var(--border); }
 .qp-list label { display: flex; align-items: center; gap: 0.65rem; padding: 0.6rem 0; font-size: var(--fs-sm); cursor: pointer; border-bottom: 1px solid var(--border); }
 .qp-list label:last-child { border-bottom: none; }
 .qp-list input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
@@ -3132,3 +3132,13 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
   .an-extra.an-tuck { display: none; }
   .an-more-extra.an-tuck { display: flex; }
 }
+.qp-when { display: flex; gap: 0.6rem; align-items: center; margin: 0; padding: 0.65rem 0.8rem; border-radius: var(--radius); background: var(--accent-light); font-size: var(--fs-sm); }
+.qp-when svg { flex-shrink: 0; color: var(--accent); }
+.qp-when span { display: grid; }
+.qp-when small { color: var(--muted); }
+.qa-times { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; padding: 0; border: none; }
+.qa-times legend { padding: 0; margin-bottom: 0.25rem; color: var(--muted); }
+.qa-times span { display: inline-flex; align-items: center; }
+.qa-times .input { width: 10rem; }
+.qa-times span button { width: 36px; height: 40px; display: grid; place-items: center; border: none; background: none; color: var(--muted); cursor: pointer; }
+.qa-card .qa-addr.late { color: var(--danger); }

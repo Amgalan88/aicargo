@@ -124,6 +124,7 @@ model Shipment {
   phone          String?
   adminPrice     Decimal?  @db.Decimal(10, 2)
   adminNote      String?
+  deliveryFee    Int? // гараар тавьсан хүргэлтийн үнэ (том ачаа). null = ерөнхий хувиар
   archived       Boolean   @default(false)
   cargoId        Int
   cargo          Cargo     @relation(fields: [cargoId], references: [id])
@@ -917,6 +918,7 @@ model CustomerPaySettings {
   enabled     Boolean  @default(false)
   deliveryFee Int? // хүргэлтийн доод үнэ (₮). null = хүргэлтгүй
   deliveryPct Int      @default(0) // ачааны дүнгийн хэдэн хувь
+  deliveryTimes String @default("") // хүргэлт гарах цагууд: "11:00,17:00"
   updatedAt   DateTime @default(now()) @updatedAt
 }
 
@@ -939,6 +941,7 @@ model CustomerPayment {
   url           String?
   note          String?
   paidAt        DateTime?
+  departAt      DateTime? // хүргэлтэд гарах цаг (төлөх үеийн тохиргоогоор)
   decidedAt     DateTime?
   decidedByName String?
   createdAt     DateTime  @default(now())

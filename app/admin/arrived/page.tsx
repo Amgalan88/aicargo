@@ -19,12 +19,12 @@ function fmtDT(iso: string) {
   return `${d.getFullYear().toString().slice(2)}.${d.getMonth() + 1}.${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-interface Form { trackCode: string; phone: string; adminPrice: string; adminNote: string }
-const EMPTY: Form = { trackCode: '', phone: '', adminPrice: '', adminNote: '' }
+interface Form { trackCode: string; phone: string; adminPrice: string; adminNote: string; deliveryFee: string }
+const EMPTY: Form = { trackCode: '', phone: '', adminPrice: '', adminNote: '', deliveryFee: '' }
 
 interface SearchResult {
   id: number; trackCode: string; phone: string | null; adminPrice: number | null
-  adminNote: string | null; createdAt: string; updatedAt?: string; description?: string | null
+  adminNote: string | null; createdAt: string; updatedAt?: string; description?: string | null; deliveryFee?: number | null
   user?: { name: string; phone: string } | null
   ereenArrivedAt?: string | null
   arrivedAt?: string | null
@@ -61,11 +61,14 @@ const isNewAtArrival = (x: { ereenArrivedAt?: string | null; arrivedAt?: string 
 export default function ArrivedPage() {
   const router = useRouter()
 
+  // Хүргэлттэй карго: том ачааны хүргэлтийн үнийг гараар бичнэ
+  const [deliveryOn, setDeliveryOn] = useState(false)
+
   // Батч горимт каргод энэ хуудас хэрэглэгддэггүй
   useEffect(() => {
     fetch('/api/admin/settings')
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.batchEnabled) router.replace('/admin/batches') })
+      .then(d => { if (d?.batchEnabled) router.replace('/admin/batches'); setDeliveryOn(!!d?.deliveryOn) })
       .catch(() => {})
   }, [router])
 
@@ -90,7 +93,7 @@ export default function ArrivedPage() {
   const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [editing, setEditing] = useState<SearchResult | null>(null)
-  const [editForm, setEditForm] = useState({ trackCode: '', adminPrice: '', adminNote: '', phone: '' })
+  const [editForm, setEditForm] = useState({ trackCode: '', adminPrice: '', adminNote: '', phone: '', deliveryFee: '' })
   const [editLoading, setEditLoading] = useState(false)
   const [editError, setEditError] = useState('')
   const [todayList, setTodayList] = useState<TodayEntry[]>([])
@@ -253,6 +256,7 @@ export default function ArrivedPage() {
       adminPrice: s.adminPrice ? String(s.adminPrice) : '',
       adminNote: s.adminNote ?? '',
       phone: s.phone ?? '',
+      deliveryFee: s.deliveryFee != null ? String(s.deliveryFee) : '',
     })
   }
 
@@ -269,7 +273,7 @@ export default function ArrivedPage() {
     if (!res) { setEditError('Сүлжээний алдаа'); return }
     const updated = await res.json().catch(() => ({}))
     if (!res.ok) { setEditError(updated.error || 'Хадгалж чадсангүй'); return }
-    setSearchResults(prev => prev?.map(s => s.id === editing.id ? { ...s, trackCode: updated.trackCode, adminPrice: updated.adminPrice, adminNote: updated.adminNote, phone: updated.phone } : s) ?? null)
+    setSearchResults(prev => prev?.map(s => s.id === editing.id ? { ...s, trackCode: updated.trackCode, adminPrice: updated.adminPrice, adminNote: updated.adminNote, phone: updated.phone, deliveryFee: updated.deliveryFee } : s) ?? null)
     setEditing(null)
   }
 
@@ -730,6 +734,15 @@ export default function ArrivedPage() {
                 )}
               </div>
 
+              {deliveryOn && (
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label htmlFor="arr-delivery">Хүргэлт (₮), том ачаанд</label>
+                  <input id="arr-delivery" className="input" type="number" min="0" step="1" placeholder="хоосон бол хувиар бодно"
+                    value={form.deliveryFee} onChange={e => set('deliveryFee', e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); noteRef.current?.focus() } }} />
+                </div>
+              )}
+
               <div className="form-group" style={{ margin: 0 }}>
                 <label>Тайлбар</label>
                 <textarea ref={noteRef} className="input" placeholder="Тэмдэглэл..." rows={1}
@@ -778,6 +791,12 @@ export default function ArrivedPage() {
                   <strong style={{ color: 'var(--accent)' }}>₮{Number(result.adminPrice).toLocaleString()}</strong>
                 </div>
               )}
+              {result.deliveryFee != null && (
+                <div className="card-row">
+                  <span className="label">Хүргэлт</span>
+                  <strong>₮{Number(result.deliveryFee).toLocaleString()}</strong>
+                </div>
+              )}
               {!result.alreadyArrived && (result.adminPrice == null || result.adminPrice === '') && (
                 <div className="card-row">
                   <span className="label">Үнэ</span>
@@ -813,6 +832,12 @@ export default function ArrivedPage() {
               <label>Үнэ (₮)</label>
               <input className="input" type="number" min="0" value={editForm.adminPrice} onChange={e => setEditForm(f => ({ ...f, adminPrice: e.target.value }))} placeholder="0" />
             </div>
+            {deliveryOn && (
+              <div className="form-group">
+                <label htmlFor="edit-delivery">Хүргэлт (₮), том ачаанд</label>
+                <input id="edit-delivery" className="input" type="number" min="0" step="1" value={editForm.deliveryFee} onChange={e => setEditForm(f => ({ ...f, deliveryFee: e.target.value }))} placeholder="хоосон бол хувиар бодно" />
+              </div>
+            )}
             <div className="form-group">
               <label>Тайлбар</label>
               <textarea className="input" rows={2} value={editForm.adminNote} onChange={e => setEditForm(f => ({ ...f, adminNote: e.target.value }))} placeholder="Тэмдэглэл..." />
