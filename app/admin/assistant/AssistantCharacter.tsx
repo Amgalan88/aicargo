@@ -10,9 +10,11 @@ export type AssistantPose =
   | 'search' | 'box' | 'notify' | 'success'
   | 'sit' | 'read' | 'tea' | 'stretch' | 'phone'
 
-type Img = 'hello' | 'smile' | 'think' | 'search' | 'talk' | 'listen' | 'box' | 'notify' | 'success' | 'cheer'
+// idle — «Инээмсэглэж байна» зураг, нүдийг нь нээлттэй болгосон (зогсож байхдаа нүдээ аниад байсан)
+type Img = 'idle' | 'hello' | 'smile' | 'think' | 'search' | 'talk' | 'listen' | 'box' | 'notify' | 'success' | 'cheer'
 const IMG: Record<AssistantPose, Img> = {
-  idle: 'smile', happy: 'smile', sleep: 'smile', walk: 'smile', sit: 'smile', read: 'smile', tea: 'smile', stretch: 'smile', phone: 'smile',
+  idle: 'idle', walk: 'idle', sit: 'idle', read: 'idle', tea: 'idle', stretch: 'idle', phone: 'idle',
+  happy: 'smile', sleep: 'smile',
   hello: 'hello',
   think: 'think', warn: 'think', facepalm: 'think',
   search: 'search',
@@ -23,7 +25,7 @@ const IMG: Record<AssistantPose, Img> = {
   success: 'success',
   cheer: 'cheer',
 }
-const ALL: Img[] = ['smile', 'hello', 'think', 'search', 'talk', 'listen', 'box', 'notify', 'success', 'cheer']
+const ALL: Img[] = ['idle', 'smile', 'hello', 'think', 'search', 'talk', 'listen', 'box', 'notify', 'success', 'cheer']
 const src = (i: Img) => `/assistant/${i}.webp`
 
 export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
@@ -31,6 +33,6 @@ export default function AssistantCharacter({ pose }: { pose: AssistantPose }) {
   useEffect(() => { for (const i of ALL) { const im = new Image(); im.src = src(i) } }, [])
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="asst-av asst-img" data-s={pose} src={src(IMG[pose] ?? 'smile')} alt="" draggable={false} />
+    <img className="asst-av asst-img" data-s={pose} src={src(IMG[pose] ?? 'idle')} alt="" draggable={false} />
   )
 }
