@@ -43,6 +43,11 @@ export const AUDIT_ACTIONS: Record<string, { label: string; routine?: boolean; t
   'dispatch:reopen': { label: 'Ачилт дахин нээсэн', tone: 'yellow' },
   'dispatch:delete': { label: 'Ачилт устгасан', tone: 'red' },
   'billing:renewed': { label: 'Вэбсайтын төлбөр сунгагдсан', tone: 'green' },
+  'customer-pay:paid': { label: 'Хэрэглэгч QPay-ээр төлсөн', routine: true, tone: 'green' },
+  'customer-pay:review': { label: 'QPay төлбөр шалгах шаардлагатай', tone: 'red' },
+  'customer-pay:delivered': { label: 'Хүргэлт хүргэсэн', routine: true, tone: 'green' },
+  'customer-pay:resolved': { label: 'QPay төлбөрийн асуудал шийдсэн', tone: 'yellow' },
+  'customer-pay:settings': { label: 'QPay төлбөрийн тохиргоо өөрчилсөн', tone: 'purple' },
   'loyalty:settings': { label: 'Урамшууллын тохиргоо өөрчилсөн', tone: 'purple' },
   'loyalty:vip-manual': { label: 'Гараар VIP оноосон/цуцалсан', tone: 'purple' },
 }

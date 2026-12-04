@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import OrdersClient from './OrdersClient'
 import { cargoAddresses } from '@/lib/ereen-address'
 import { customerLoyalty, paidByShipment } from '@/lib/loyalty'
+import { customerPayFor } from '@/lib/customer-pay'
 import type { CustomerLoyaltyView } from '@/lib/loyalty-core'
 
 export default async function OrdersPage() {
@@ -47,7 +48,7 @@ export default async function OrdersPage() {
         }),
         (prisma.cargo.findUnique as any)({
           where: { id: userRecord.cargoId },
-          select: { name: true, logoUrl: true, ereemReceiver: true, ereemPhone: true, ereemRegion: true, ereemAddress: true, ereemTitle: true, ereemAddresses: true, tariff: true, priceCubic: true, priceWeight: true, priceWeightUnit: true, priceWeightTiers: true, announcement: true, contactInfo: true, bankName: true, bankAccountHolder: true, bankAccountNumber: true, bankTransferNote: true, arrivedLabel: true, ereemLabel: true, aiEnabled: true, batchEnabled: true, linkOrdersEnabled: true },
+          select: { id: true, slug: true, name: true, logoUrl: true, ereemReceiver: true, ereemPhone: true, ereemRegion: true, ereemAddress: true, ereemTitle: true, ereemAddresses: true, tariff: true, priceCubic: true, priceWeight: true, priceWeightUnit: true, priceWeightTiers: true, announcement: true, contactInfo: true, bankName: true, bankAccountHolder: true, bankAccountNumber: true, bankTransferNote: true, arrivedLabel: true, ereemLabel: true, aiEnabled: true, batchEnabled: true, linkOrdersEnabled: true },
         }),
       ])
     : [[], null]
@@ -64,6 +65,11 @@ export default async function OrdersPage() {
     ? await paidByShipment(prisma, userRecord.cargoId, shipments.filter(s => s.status === 'PICKED_UP').map(s => s.receiptId))
         .catch(e => { console.error('paidByShipment failed', e); return {} })
     : {}
+
+  // Өөрийн Byl төсөлтэй каргод л QPay төлбөр (бусад каргод нэмэлт асуулга явахгүй)
+  const pay = cargo && user.role === 'USER'
+    ? await customerPayFor(cargo).catch(e => { console.error('customerPayFor failed', e); return null })
+    : null
 
   return (
     <OrdersClient
@@ -104,6 +110,7 @@ export default async function OrdersPage() {
       aiSuggestions={suggestedQuestions}
       loyalty={loyalty}
       paid={paid}
+      pay={pay}
     />
   )
 }

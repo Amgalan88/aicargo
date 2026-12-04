@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Ticket,
   ClipboardList, PackageOpen, PackageCheck, HandCoins, History, Truck,
   Users, Megaphone, CircleHelp, Settings, Sparkles, ScrollText, SearchCheck,
-  Bell, LogOut, Link2, Check, ShoppingCart, PlayCircle, CalendarClock, Ellipsis, ChevronDown, X, Gift,
+  Bell, LogOut, Link2, Check, ShoppingCart, PlayCircle, CalendarClock, Ellipsis, ChevronDown, X, Gift, QrCode,
   type LucideIcon,
 } from 'lucide-react'
 import NavLogo from '@/app/components/NavLogo'
@@ -15,9 +15,9 @@ import { AI_SUPPORT_ENABLED } from '@/lib/ai-feature-flag'
 import { ADMIN_TUTORIALS, withVideo } from '@/lib/tutorials'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 
-type NavLink = { href: string; label: string; short?: string; icon: LucideIcon; count?: number }
+type NavLink = { href: string; label: string; short?: string; icon: LucideIcon; count?: number; tuck?: boolean }
 
-type Counts = { registered: number; ereen: number; arrived: number; batchesShipped: number; batchesArrived: number; linkNew?: number }
+type Counts = { registered: number; ereen: number; arrived: number; batchesShipped: number; batchesArrived: number; linkNew?: number; payTodo?: number }
 
 // Төлбөрийн хугацааны өнгө — token-оор (шөнийн горимд зохицно)
 function paidInfo(paidUntil?: string | null) {
@@ -43,6 +43,7 @@ export default function AdminNav({
   linkOrders,
   dispatchEnabled,
   promoEnabled,
+  payEnabled,
   myCargos,
 }: {
   cargoName?: string
@@ -58,6 +59,8 @@ export default function AdminNav({
   dispatchEnabled?: boolean
   // Промо код + шатлалтай хөнгөлөлт (туршилт)
   promoEnabled?: boolean
+  // Хэрэглэгчийн QPay төлбөр (каргоны өөрийн Byl төсөл холбогдсон)
+  payEnabled?: boolean
   // Нэг эзэмшигч — олон карго: эзэмшдэг каргонууд (2+ бол солих товч)
   myCargos?: SwitchCargo[]
 }) {
@@ -139,11 +142,13 @@ export default function AdminNav({
       ]
 
   // Хоёрдогч — өдөр тутам бага хэрэглэгдэх хэсгүүд
+  // tuck: QPay цэстэй каргод дунд зэргийн дэлгэцэд «Бусад» дотор орно (цэс багтахгүй болдог)
   const primaryExtra: NavLink[] = [
-    ...(dispatchEnabled && !batchEnabled ? [{ href: '/admin/dispatch', label: 'Тулгалт', icon: Truck }] : []),
+    ...(dispatchEnabled && !batchEnabled ? [{ href: '/admin/dispatch', label: 'Тулгалт', icon: Truck, tuck: payEnabled }] : []),
     { href: '/admin/users', label: 'Хэрэглэгчид', icon: Users },
     ...(linkOrders ? [{ href: '/admin/link-orders', label: 'Линк захиалга', icon: ShoppingCart, count: counts?.linkNew }] : []),
-    { href: '/admin/notify', label: 'Мэдэгдэл', icon: Megaphone },
+    ...(payEnabled ? [{ href: '/admin/payments', label: 'QPay төлбөр', icon: QrCode, count: counts?.payTodo }] : []),
+    { href: '/admin/notify', label: 'Мэдэгдэл', icon: Megaphone, tuck: payEnabled },
   ]
   const more: NavLink[] = [
     ...(hasGroup ? [{ href: '/admin/group-search', label: 'Групп хайлт', icon: SearchCheck }] : []),
@@ -257,7 +262,7 @@ export default function AdminNav({
           const on = isActive(pathname, l.href)
           const Icon = l.icon
           return (
-            <Link key={l.href} href={l.href} className={`an-link an-extra${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
+            <Link key={l.href} href={l.href} className={`an-link an-extra${l.tuck ? ' an-tuck' : ''}${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
               <Icon size={15} strokeWidth={2.2} />{l.label}
               {!!l.count && <span className="an-count">{l.count > 99 ? '99+' : l.count}</span>}
             </Link>
@@ -274,7 +279,7 @@ export default function AdminNav({
               {primaryExtra.map(l => {
                 const Icon = l.icon
                 return (
-                  <Link key={l.href} href={l.href} role="menuitem" className={`popover-item an-more-extra${isActive(pathname, l.href) ? ' active' : ''}`}>
+                  <Link key={l.href} href={l.href} role="menuitem" className={`popover-item an-more-extra${l.tuck ? ' an-tuck' : ''}${isActive(pathname, l.href) ? ' active' : ''}`}>
                     <Icon size={16} strokeWidth={2} />{l.label}
                     {!!l.count && <span className="an-count">{l.count}</span>}
                   </Link>

@@ -910,3 +910,39 @@ model CargoPurchase {
   @@index([phone])
   @@index([ownerUserId])
 }
+
+// Хэрэглэгч ачааны төлбөрөө QPay-ээр каргод төлөх (lib/customer-pay). Зөвхөн өөрийн Byl төсөлтэй каргод
+model CustomerPaySettings {
+  cargoId     Int      @id
+  enabled     Boolean  @default(false)
+  deliveryFee Int? // нэг хүргэлтийн үнэ (₮). null = хүргэлтгүй
+  updatedAt   DateTime @default(now()) @updatedAt
+}
+
+model CustomerPayment {
+  id            Int       @id @default(autoincrement())
+  cargoId       Int
+  userId        Int
+  userName      String
+  phone         String
+  kind          String // PICKUP | DELIVERY
+  // PENDING → PAID (мөнгө орсон, олголт хийгдэж байна) → DONE | TO_DELIVER → DELIVERED. REVIEW → RESOLVED: админ шийднэ. CANCELLED: шинэ нэхэмжлэхээр солигдсон
+  status        String    @default("PENDING")
+  items         Json // [{"id":1,"trackCode":"..","price":3000}]
+  expectedNet   Json // performHandover-ийн хамгаалалт: {"утас": дүн}
+  goodsMnt      Int
+  deliveryMnt   Int       @default(0)
+  amount        Int
+  address       String?
+  bylInvoiceId  Int?      @unique
+  url           String?
+  note          String?
+  paidAt        DateTime?
+  decidedAt     DateTime?
+  decidedByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  @@index([cargoId, status])
+  @@index([userId, createdAt])
+}

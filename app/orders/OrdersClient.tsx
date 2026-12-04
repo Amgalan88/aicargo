@@ -1,6 +1,7 @@
 'use client'
 import { Package, Boxes, Trash2, Ellipsis as MoreHorizontal, Search, PackageCheck, ChevronRight, X, LockKeyhole, Pencil } from 'lucide-react'
 import LoyaltyHub from './loyalty/LoyaltyHub'
+import PayPanel from './PayPanel'
 import { vipDiscountMnt, type CustomerLoyaltyView } from '@/lib/loyalty-core'
 import type { EreenAddress } from '@/lib/ereen-address'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
@@ -352,6 +353,7 @@ export default function OrdersClient({
   aiSuggestions = [],
   loyalty = null,
   paid = {},
+  pay = null,
 }: {
   shipments: Shipment[]
   userName: string
@@ -387,6 +389,8 @@ export default function OrdersClient({
   // Карго урамшуулал (оноо / VIP) асаасан бол
   loyalty?: CustomerLoyaltyView | null
   paid?: Record<number, ShipmentPaid>
+  // Карго QPay төлбөр асаасан бол (lib/customer-pay)
+  pay?: { deliveryFee: number | null } | null
 }) {
   const router = useRouter()
   const [lang, setLang] = useUserLang()
@@ -440,20 +444,20 @@ export default function OrdersClient({
     return () => ro.disconnect()
   }, [tabLabelsKey])
   const [shipments, setShipments] = useState(initialShipments)
+  const reloadShipments = async () => {
+    const r = await fetch('/api/orders', { cache: 'no-store' }).catch(() => null)
+    if (r?.ok) setShipments(await r.json())
+  }
   // Апп арын дэвсгэрт удаан байгаад буцаж нээгдэхэд жагсаалтыг шинэчилнэ — хуучин төлөв (жш буцаагдсан
   // «Ирсэн») харагдахгүй. 1 минутаас дээш нуугдсан бол л, нэг удаагийн хүсэлт.
   useEffect(() => {
     let hiddenAt = 0
-    const refresh = async () => {
-      const r = await fetch('/api/orders', { cache: 'no-store' }).catch(() => null)
-      if (r?.ok) setShipments(await r.json())
-    }
     const onVis = () => {
       if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
-      if (hiddenAt && Date.now() - hiddenAt > 60_000) refresh()
+      if (hiddenAt && Date.now() - hiddenAt > 60_000) reloadShipments()
       hiddenAt = 0
     }
-    const onShow = (e: PageTransitionEvent) => { if (e.persisted) refresh() }
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) reloadShipments() }
     document.addEventListener('visibilitychange', onVis)
     window.addEventListener('pageshow', onShow)
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pageshow', onShow) }
@@ -1030,6 +1034,21 @@ export default function OrdersClient({
               )}
               <ChevronRight size={18} className="onotice-chev" />
             </button>
+          )
+        })()}
+
+        {pay && (() => {
+          const arrived = shipments.filter(s => s.status === 'ARRIVED' && !s.batchId)
+          const priced = arrived.filter(s => Number(s.adminPrice) > 0)
+          return (
+            <PayPanel
+              shipments={priced.map(s => ({ id: s.id, trackCode: s.trackCode, description: s.description, price: amountOf(s, vipPct).final }))}
+              unpriced={arrived.length - priced.length}
+              deliveryFee={pay.deliveryFee}
+              lang={lang}
+              userPhone={userPhone}
+              onPaid={reloadShipments}
+            />
           )
         })()}
 

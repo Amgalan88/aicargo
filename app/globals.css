@@ -3073,3 +3073,53 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .spin { animation: aicargo-spin 1s linear infinite; }
 @keyframes aicargo-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* Хэрэглэгч ачаагаа QPay-ээр төлөх (orders/PayPanel) ба админы «QPay төлбөр» */
+.qp-btns { display: flex; gap: 0.5rem; margin: 0 0 0.9rem; }
+.qp-btns > button { flex: 1 1 0; min-width: 0; padding: 0.7rem 0.6rem; font-size: var(--fs-sm); display: inline-flex; align-items: center; justify-content: center; }
+.qp-active { display: flex; gap: 0.65rem; align-items: center; padding: 0.7rem 0.85rem; margin-bottom: 0.7rem; border-radius: var(--radius); background: color-mix(in srgb, var(--green) 10%, transparent); }
+.qp-active.warn { background: color-mix(in srgb, var(--yellow) 14%, transparent); }
+.qp-active svg { flex-shrink: 0; color: var(--green); }
+.qp-active.warn svg { color: var(--yellow); }
+.qp-active div { display: grid; min-width: 0; font-size: var(--fs-sm); }
+.qp-active small { color: var(--muted); overflow-wrap: anywhere; }
+.qp { max-height: 92dvh; overflow-y: auto; display: grid; gap: 0.8rem; }
+.qp .ins-head { margin: 0; }
+.qp-list { max-height: 34dvh; overflow-y: auto; border-block: 1px solid var(--border); }
+.qp-list label { display: flex; align-items: center; gap: 0.65rem; padding: 0.6rem 0; font-size: var(--fs-sm); cursor: pointer; border-bottom: 1px solid var(--border); }
+.qp-list label:last-child { border-bottom: none; }
+.qp-list input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
+.qp-list span { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.qp-list small { color: var(--muted); }
+.qp-list b, .qp-sum { font-variant-numeric: tabular-nums; }
+.qp-fields { display: grid; gap: 0.6rem; }
+.qp-fields label { display: grid; gap: 0.25rem; font-size: var(--fs-sm); color: var(--muted); }
+.qp-sum { display: grid; gap: 0.3rem; font-size: var(--fs-sm); color: var(--muted); }
+.qp-sum div { display: flex; justify-content: space-between; align-items: baseline; }
+.qp-total { color: var(--text); }
+.qp-total b { font-size: 1.25rem; }
+.qp-note { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--muted); }
+.qp-go { width: 100%; }
+.qa-set { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem 1.5rem; padding: 1rem; font-size: var(--fs-sm); }
+.qa-switch { display: flex; align-items: center; gap: 0.7rem; min-height: 40px; }
+.qa-fee { display: grid; gap: 0.25rem; color: var(--muted); }
+.qa-h { font-size: var(--fs-md); font-weight: 700; margin: 1.4rem 0 0.6rem; }
+.qa-q { max-width: 22rem; margin-bottom: 0.7rem; }
+.qa-none { color: var(--muted); font-size: var(--fs-sm); }
+.qa-list { display: grid; gap: 0.6rem; }
+.qa-card { padding: 0.85rem 1rem; display: grid; gap: 0.4rem; margin: 0; }
+.qa-card.warn { border-color: var(--yellow); }
+.qa-card p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.qa-top { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.qa-top a { color: var(--accent); }
+.qa-amt { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qa-card .qa-addr, .qa-card .qa-warn { display: flex; gap: 0.4rem; }
+.qa-addr svg, .qa-warn svg { flex-shrink: 0; margin-top: 0.15rem; }
+.qa-warn svg { color: var(--yellow); }
+.qa-card .qa-codes { color: var(--muted); font-family: monospace; }
+.qa-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; flex-wrap: wrap; }
+.qa-foot small { color: var(--muted); }
+@media (min-width: 1101px) and (max-width: 1600px) {
+  .an-extra.an-tuck { display: none; }
+  .an-more-extra.an-tuck { display: flex; }
+}

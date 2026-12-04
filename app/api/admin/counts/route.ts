@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   if (admin.role !== 'ADMIN') return forbidden()
   if (!admin.cargoId) return NextResponse.json({ error: 'CargoId шаардлагатай' }, { status: 400 })
 
-  const [shipments, batches, linkNew] = await Promise.all([
+  const [shipments, batches, linkNew, payTodo] = await Promise.all([
     prisma.shipment.groupBy({
       by: ['status'],
       where: { cargoId: admin.cargoId, status: { in: ['REGISTERED', 'EREEN_ARRIVED', 'ARRIVED'] } },
@@ -22,6 +22,8 @@ export async function GET(req: NextRequest) {
     }),
     // Линк захиалга — үнэ илгээх хүлээж буй
     prisma.linkOrder.count({ where: { cargoId: admin.cargoId, status: 'NEW' } }),
+    // QPay төлсөн — хүргэх эсвэл шалгах
+    prisma.customerPayment.count({ where: { cargoId: admin.cargoId, status: { in: ['TO_DELIVER', 'REVIEW'] } } }).catch(() => 0),
   ])
 
   const s = Object.fromEntries(shipments.map(r => [r.status, r._count._all]))
@@ -33,5 +35,6 @@ export async function GET(req: NextRequest) {
     batchesShipped: b.EREEN_ARRIVED ?? 0,
     batchesArrived: b.ARRIVED ?? 0,
     linkNew,
+    payTodo,
   })
 }
