@@ -43,7 +43,7 @@ const DATE_RANGE = {
   to: { type: 'string', description: 'Дуусах өдөр YYYY-MM-DD. Өгөхгүй бол from-той ижил.' },
 }
 
-export type ToolOpts = { linkOrders: boolean; promo: boolean; dispatch: boolean; batch: boolean; isOwner: boolean }
+export type ToolOpts = { pay: boolean; linkOrders: boolean; promo: boolean; dispatch: boolean; batch: boolean; isOwner: boolean }
 const OBJ = (properties: Record<string, unknown> = {}, required?: string[]): Schema => ({ type: 'object', properties, ...(required ? { required } : {}) })
 
 export function assistantTools(opts: ToolOpts): AssistantToolDef[] {
@@ -92,6 +92,7 @@ export function assistantTools(opts: ToolOpts): AssistantToolDef[] {
     { name: 'admin_notifications', description: 'Админы хонхны мэдэгдлүүд (шинэ ачаа, өөр каргоны ачаа гэх мэт): уншаагүй тоо, сүүлийн мэдэгдлүүд.', input_schema: OBJ() },
     { name: 'customer_content', description: 'Хэрэглэгчдэд харагдах контент: FAQ (асуулт-хариулт), идэвхтэй баннер / зарлал.', input_schema: OBJ() },
     { name: 'loyalty_summary', description: 'Урамшуулал (оноо, VIP): асаалттай эсэх, оноо цуглуулах / зарцуулах дүрэм, VIP шатууд, гараар VIP оноосон хүний тоо.', input_schema: OBJ() },
+    ...(opts.pay ? [{ name: 'delivery_orders', description: 'QPay-ээр төлсөн хүргэлтийн захиалга: хүргэх хүн, утас, хаяг, трак код, гарах цаг; мөн админ шалгах төлбөр.', input_schema: OBJ() }] : []),
     ...(opts.linkOrders ? [{
       name: 'link_orders_summary',
       description: 'Линк захиалга: төлөв бүрийн тоо, энэ сард төлөгдсөн дүн, хамгийн удаан хариу хүлээж буй шинэ захиалга. list_status өгвөл тэр төлвийн сүүлийн захиалгуудыг жагсаана.',
@@ -410,6 +411,18 @@ export async function runAssistantTool(db: Db, cargoId: number, name: string, in
 
     case 'top_customers':
       return flat(await answerTop(db, cargoId, now, clampInt(input.days, 90, 1, 366), clampInt(input.limit, 10, 1, 30), input.order_by === 'items' ? 'items' : 'paid'))
+
+    case 'delivery_orders': {
+      const rows = await db.customerPayment.findMany({
+        where: { cargoId, status: { in: ['TO_DELIVER', 'REVIEW'] } }, orderBy: { paidAt: 'asc' }, take: 30,
+        select: { userName: true, phone: true, status: true, address: true, items: true, amount: true, departAt: true, note: true },
+      })
+      return {
+        columns: ['төлөв', 'нэр', 'утас', 'хаяг', 'трак', 'төлсөн ₮', 'гарах цаг', 'тайлбар'],
+        rows: rows.map(p => [p.status === 'REVIEW' ? 'шалгах' : 'хүргэх', p.userName, p.phone, p.address ?? '', (p.items as { trackCode: string }[]).map(i => i.trackCode).join(', '), p.amount, p.departAt ? ubTime(p.departAt) : '', p.note ?? '']),
+        where: '«QPay төлбөр» цэс',
+      }
+    }
 
     case 'link_orders_summary': {
       const month = ubDayRange(ubDate(now).slice(0, 8) + '01')!

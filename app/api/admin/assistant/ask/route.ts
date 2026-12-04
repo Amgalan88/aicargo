@@ -1,6 +1,7 @@
 // Админы AI туслах — чөлөөт асуулт (Claude Haiku 5.5): POST /api/admin/assistant/ask { question, history?, page? }
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { cargoBylAccount } from '@/lib/byl'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
 import { getAnthropic } from '@/lib/anthropic'
 import { getLoyaltyConfig } from '@/lib/loyalty'
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     const loyalty = await getLoyaltyConfig(prisma, cargoId)
     const r = await askAssistant(client, prisma, cargoId, {
       question, history, page,
-      cargo: { name: cargo.name, linkOrders: cargo.linkOrdersEnabled, promo: cargo.promoEnabled, dispatch: cargo.dispatchEnabled, batch: cargo.batchEnabled, loyalty: loyalty.vipEnabled || loyalty.pointsEnabled },
+      cargo: { name: cargo.name, pay: !!cargoBylAccount(cargo.slug), linkOrders: cargo.linkOrdersEnabled, promo: cargo.promoEnabled, dispatch: cargo.dispatchEnabled, batch: cargo.batchEnabled, loyalty: loyalty.vipEnabled || loyalty.pointsEnabled },
       admin: { name: admin.name, isOwner: !admin.isStaffAdmin },
       labs: assistantLabsFor(cargo.slug),
     })

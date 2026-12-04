@@ -7,6 +7,7 @@ import SuperAnnouncementModal from '@/app/components/SuperAnnouncementModal'
 import { Lock, TriangleAlert, X } from 'lucide-react'
 import BillingPanel from './BillingPanel'
 import LinkOrderAlert from './LinkOrderAlert'
+import PaymentAlert from './PaymentAlert'
 import AdminAssistant from './assistant/AdminAssistant'
 import { billingState, GRACE_DAYS } from '@/lib/billing'
 import { DATA_EVENT } from '@/lib/assistant-bus'
@@ -109,6 +110,7 @@ export default function AdminShell({ children, cargoName, logoUrl, cargoSlug, ha
       )}
       <SuperAnnouncementModal />
       {linkOrders && <LinkOrderAlert />}
+      {payEnabled && !isBlocked && <PaymentAlert remind={!!assistant} />}
       {assistant && !isBlocked && <AdminAssistant userId={assistant.userId} isOwner={assistant.isOwner} ai={assistant.ai} labs={assistant.labs} cargoName={cargoName ?? ''} />}
     </div>
   )

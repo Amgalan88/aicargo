@@ -3,7 +3,7 @@
 // ба «Сонсох» (хариуг уншина) товч. Бэлэн асуулт, чөлөөт асуулт (Claude Haiku), хуудасны тайлбар,
 // ачааны шошгоны зургаас Эрээнд оруулах / Ирсэн болгох (админ картан дээр зөвшөөрсний дараа л хадгална).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { ArrowRight, Camera, Mic, MoreHorizontal, Square, Volume2, X } from 'lucide-react'
 import AssistantCharacter, { type AssistantPose } from './AssistantCharacter'
 import PlanCard, { toPlan, rowReady, rowPrice, ACTION_LABEL, type Plan, type EditRow } from './PlanCard'
@@ -44,6 +44,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), M
 // labs: туршилтын боломжууд (зураг, дуу, ачааны үйлдэл) энэ каргод нээлттэй эсэх (lib/assistant-labs)
 export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = false }: { userId: number; isOwner: boolean; cargoName: string; ai: boolean; labs?: boolean }) {
   const pathname = usePathname()
+  const router = useRouter()
   const storeKey = `aicargo-asst-${userId}`
   const [ready, setReady] = useState(false)
   const openRef = useRef(false)
@@ -601,9 +602,14 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
       const s = (e as CustomEvent<AssistantSignal>).detail
       if (!s?.text) return
       const p = prefsRef.current
-      if (s.kind === 'info' && (p.quiet || p.sleep || p.hidden)) return
+      if (s.kind === 'info' && (p.quiet || p.sleep || p.hidden || openRef.current)) return
+      e.preventDefault() // хэлснийг дуудсан талд мэдэгдэнэ
       if (p.hidden) setForceShow(true)
-      speak({ text: s.text, warn: s.kind === 'warn', actions: [{ label: 'Ойлголоо', run: close }] })
+      const href = s.href
+      speak({
+        text: s.text, warn: s.kind === 'warn',
+        actions: [...(href ? [{ label: 'Харах', run: () => { close(); router.push(href) } }] : []), { label: href ? 'Дараа' : 'Ойлголоо', run: close }],
+      }, href ? 'notify' : undefined)
     }
     window.addEventListener(ASSISTANT_EVENT, onSignal)
     return () => window.removeEventListener(ASSISTANT_EVENT, onSignal)

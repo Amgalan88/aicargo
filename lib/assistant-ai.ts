@@ -41,7 +41,7 @@ export type AskInput = {
   question: string
   history: { q: string; a: string }[]
   page: string
-  cargo: { name: string; linkOrders: boolean; promo: boolean; dispatch: boolean; batch: boolean; loyalty: boolean }
+  cargo: { name: string; pay: boolean; linkOrders: boolean; promo: boolean; dispatch: boolean; batch: boolean; loyalty: boolean }
   admin: { name: string; isOwner: boolean }
   labs?: boolean // ачааны үйлдлийн карт (prepare_status_change) энэ каргод нээлттэй эсэх
 }
@@ -94,12 +94,12 @@ function context(input: AskInput, now: Date): string {
   return `Карго: ${input.cargo.name}
 Админ: ${input.admin.name} (${input.admin.isOwner ? 'эзэмшигч' : 'ажилтан'})
 Өнөөдөр: ${u.toISOString().slice(0, 10)}, ${WEEKDAY[u.getUTCDay()]} гараг, ${u.toISOString().slice(11, 16)} (Улаанбаатар)
-Функцүүд: линк захиалга ${on(input.cargo.linkOrders)}, промо код ${on(input.cargo.promo)}, урамшуулал ${on(input.cargo.loyalty)}, тулгалт ${on(input.cargo.dispatch)}, багц горим ${on(input.cargo.batch)}
+Функцүүд: QPay төлбөр, хүргэлт ${on(input.cargo.pay)}, линк захиалга ${on(input.cargo.linkOrders)}, промо код ${on(input.cargo.promo)}, урамшуулал ${on(input.cargo.loyalty)}, тулгалт ${on(input.cargo.dispatch)}, багц горим ${on(input.cargo.batch)}
 Админы нээлттэй хуудас: ${input.page} — ${pageHelp(input.page)}${input.labs ? '' : '\nЭнэ каргод ачааны үйлдлийн карт (prepare_status_change) нээгдээгүй: ачааны өөрчлөлтийн хүсэлтэд аль цэсэнд хийхийг нэг өгүүлбэрээр хэл.'}`
 }
 
 export async function askAssistant(client: Anthropic, db: Db, cargoId: number, input: AskInput, now = new Date()): Promise<AskResult> {
-  const tools = [...(assistantTools({ linkOrders: input.cargo.linkOrders, promo: input.cargo.promo, dispatch: input.cargo.dispatch, batch: input.cargo.batch, isOwner: input.admin.isOwner }) as Anthropic.Tool[]), ...(input.labs ? [PREPARE_TOOL] : [])]
+  const tools = [...(assistantTools({ pay: input.cargo.pay, linkOrders: input.cargo.linkOrders, promo: input.cargo.promo, dispatch: input.cargo.dispatch, batch: input.cargo.batch, isOwner: input.admin.isOwner }) as Anthropic.Tool[]), ...(input.labs ? [PREPARE_TOOL] : [])]
   let proposal: StatusProposal | undefined
   const system: Anthropic.TextBlockParam[] = [
     { type: 'text', text: RULES, cache_control: { type: 'ephemeral' } },

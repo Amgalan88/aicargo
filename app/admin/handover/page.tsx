@@ -1,5 +1,6 @@
 'use client'
-import { Pencil, ScanLine } from 'lucide-react'
+import { Pencil, ScanLine, Truck } from 'lucide-react'
+import Link from 'next/link'
 import { useState, useEffect, useRef } from 'react'
 import { useHandoverQuote, HandoverLoyaltyPanel } from './HandoverLoyalty'
 import HandoverDone, { type HandoverDoneInfo } from './HandoverDone'
@@ -195,6 +196,16 @@ export default function HandoverPage() {
   }
   useEffect(() => { loadSummary(); loadToday() }, [])
 
+  // QPay-ээр төлсөн хүргэлт «Олгосон» болсон тул энд гарахгүй — жагсаалт руу нь холбоос харуулна
+  const [deliveries, setDeliveries] = useState(0)
+  useEffect(() => {
+    const load = () => fetch('/api/admin/payments/todo').then(r => (r.ok ? r.json() : null)).then(d => { if (d) setDeliveries(d.items.filter((p: { status: string }) => p.status === 'TO_DELIVER').length) }).catch(() => {})
+    load()
+    const refresh = () => { load(); loadSummary() }
+    window.addEventListener('admin-counts-refresh', refresh)
+    return () => window.removeEventListener('admin-counts-refresh', refresh)
+  }, [])
+
   // Focus scanner input when switching to scanner mode
   useEffect(() => {
     if (mode === 'scanner') setTimeout(() => scanRef.current?.focus(), 50)
@@ -313,6 +324,7 @@ export default function HandoverPage() {
             </span>
           </>
         )}
+        {deliveries > 0 && <Link href="/admin/payments" className="btn btn-sm" style={{ marginLeft: 'auto' }}><Truck size={15} />Хүргэлт ({deliveries})</Link>}
       </div>
 
       {/* Mode toggle */}

@@ -45,7 +45,7 @@ const waitingWhere = (cargoId: number, before: Date) => ({
 export async function answerToday(db: Db, cargoId: number, now = new Date()): Promise<AssistantAnswer> {
   const day = ubDayRange(ubDate(now))!
   const weekAgo = new Date(now.getTime() - WAIT_DAYS * DAY)
-  const [arrived, handed, old, phoneless, handedAdj] = await Promise.all([
+  const [arrived, handed, old, phoneless, handedAdj, deliver] = await Promise.all([
     db.shipment.aggregate({
       where: { cargoId, arrivedAt: { gte: day.start, lte: day.end }, status: { in: ['ARRIVED', 'PICKED_UP'] } },
       _count: { _all: true }, _sum: { adminPrice: true },
@@ -57,12 +57,14 @@ export async function answerToday(db: Db, cargoId: number, now = new Date()): Pr
     db.shipment.count({ where: waitingWhere(cargoId, weekAgo) }),
     db.shipment.count({ where: { cargoId, status: 'ARRIVED', archived: false, userId: null, OR: [{ phone: null }, { phone: '' }] } }),
     receiptNetDeltaSum(db, cargoId, { from: day.start, to: day.end }),
+    db.customerPayment.count({ where: { cargoId, status: 'TO_DELIVER' } }),
   ])
   const items: AssistantItem[] = [
     { title: 'Ирсэн', sub: `${arrived._count._all} ачаа`, value: tg(Number(arrived._sum.adminPrice ?? 0)) },
     { title: 'Олгосон', sub: `${handed._count._all} хүн · ${handed._sum.itemCount ?? 0} ачаа`, value: tg(Number(handed._sum.netMnt ?? 0) + handedAdj.total) },
     { title: `${WAIT_DAYS}+ хоног аваагүй`, sub: `${old} ачаа`, value: '' },
   ]
+  if (deliver) items.push({ title: 'Хүргэх', sub: `${deliver} захиалга`, value: '' })
   if (phoneless) items.push({ title: 'Утасгүй ачаа', sub: `${phoneless} ачаа агуулахад`, value: '' })
   const quiet = !arrived._count._all && !handed._count._all
   return { text: quiet ? `Өнөөдөр (${md(now)}) одоогоор ачаа ирж, олгоогүй байна.` : `Өнөөдрийн тойм (${md(now)}):`, items }

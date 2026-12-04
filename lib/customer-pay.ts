@@ -161,3 +161,24 @@ export async function refreshCustomerPayments(userId: number, cargoId: number): 
   const results = await Promise.all(list.map(p => settleCustomerInvoice(p.bylInvoiceId!).catch(e => { console.error('customer pay refresh', p.bylInvoiceId, e); return 'unpaid' as const })))
   return results.filter(r => r === 'done' || r === 'review').length
 }
+
+/** Webhook ирээгүй ч төлсөн захиалга админд хүрнэ: каргоны төлөгдөөгүй нэхэмжлэхүүдийг ээлжлэн Byl-ээс шалгана.
+ *  updatedAt = сүүлд шалгасан цаг: сүүлийн нэг цагийнхыг минут тутам, хуучныг 30 минут тутам, нэг удаад 5-ыг. */
+export async function sweepCustomerPayments(cargoId: number, now = Date.now()): Promise<void> {
+  const ago = (ms: number) => new Date(now - ms)
+  const due = await prisma.customerPayment.findMany({
+    where: {
+      cargoId, status: { in: OPEN }, bylInvoiceId: { not: null },
+      OR: [
+        { createdAt: { gt: ago(3600_000) }, updatedAt: { lt: ago(60_000) } },
+        { createdAt: { gt: ago(7 * 86_400_000), lte: ago(3600_000) }, updatedAt: { lt: ago(1800_000) } },
+      ],
+    },
+    orderBy: { id: 'desc' }, take: 5, select: { id: true, bylInvoiceId: true, updatedAt: true },
+  })
+  await Promise.all(due.map(async p => {
+    // Олон админ зэрэг нээлттэй байсан ч нэг нь л шалгана
+    const claim = await prisma.customerPayment.updateMany({ where: { id: p.id, updatedAt: p.updatedAt }, data: { updatedAt: new Date(now) } })
+    if (claim.count) await settleCustomerInvoice(p.bylInvoiceId!)
+  }).map(t => t.catch(e => console.error('customer pay sweep', cargoId, e))))
+}
