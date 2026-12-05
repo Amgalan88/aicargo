@@ -287,7 +287,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
               </button>
               <a href="/surgalt" target="_blank" rel="noopener noreferrer" className="lx-offer">
                 <span className="lx-offer-ic"><GraduationCap size={20} /></span>
-                <span className="lx-offer-txt"><b>Карго бизнес сурах</b><small>48 хичээл · ₮120,000 · <span style={{ whiteSpace: 'nowrap' }}>4 нь үнэгүй</span></small></span>
+                <span className="lx-offer-txt"><b>Карго бизнес сурах</b><small>48 хичээл · ₮700,000 · <span style={{ whiteSpace: 'nowrap' }}>4 нь үнэгүй</span></small></span>
                 <ArrowUpRight size={18} className="lx-offer-go" />
               </a>
             </div>

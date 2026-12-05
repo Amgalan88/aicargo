@@ -9,6 +9,7 @@ import AssistantCharacter, { type AssistantPose } from './AssistantCharacter'
 import PlanCard, { toPlan, rowReady, rowPrice, ACTION_LABEL, type Plan, type EditRow } from './PlanCard'
 import { compressImage, micSupported, startRecording, SILENT_WAV, type AttachedImage, type Recording } from './media'
 import { pageHelp } from '@/lib/assistant-pages'
+import AssistantCamera from './AssistantCamera'
 import { ASSISTANT_EVENT, notifyDataChanged, type AssistantSignal } from '@/lib/assistant-bus'
 import type { AssistantItem } from '@/lib/assistant'
 import type { LabelAction, PlanRow } from '@/lib/assistant-vision'
@@ -58,6 +59,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   const [step, setStep] = useState<number | null>(null)
   const [input, setInput] = useState('')
   const [imgs, setImgs] = useState<AttachedImage[]>([])
+  const [camera, setCamera] = useState(false)
   const [busy, setBusy] = useState(false)
   const [rec, setRec] = useState<'idle' | 'rec' | 'busy'>('idle')
   const [playing, setPlaying] = useState(false)
@@ -253,6 +255,13 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   }
 
   // ── Зураг: шошго уншиж Эрээн / Ирсэн бүртгэлийн карт бэлдэнэ (хадгалахгүй) ──
+  // Утас, таблет дээр шууд камер; компьютер дээр файл сонгоно
+  function openCamera() {
+    if (!matchMedia('(pointer: coarse)').matches || !navigator.mediaDevices?.getUserMedia) { fileRef.current?.click(); return }
+    inputRef.current?.blur()
+    setCamera(true)
+  }
+
   async function addFiles(files: FileList | File[]) {
     const list = Array.from(files).filter(f => f.type.startsWith('image/'))
     if (!list.length) return
@@ -719,6 +728,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
   const introStep = step != null ? intro[step] : null
   return (
     <>
+      {camera && <AssistantCamera count={imgs.length} max={MAX_IMAGES} last={imgs[imgs.length - 1]?.url} onShot={f => addFiles([f])} onFiles={f => void addFiles(f)} onClose={() => setCamera(false)} />}
       {open && (
         <div className="asst-bubble" style={bubbleStyle} data-bare={!introStep && !msg ? 'true' : undefined} data-warn={msg?.warn ? 'true' : undefined} role="dialog" aria-label="Туслах"
           onKeyDown={e => { if (e.key === 'Escape') close() }}
@@ -792,7 +802,7 @@ export default function AdminAssistant({ userId, isOwner, cargoName, ai, labs = 
               <form className="asst-ask" onSubmit={e => { e.preventDefault(); setMenu(false); command(input); setInput('') }}>
                 {vision && (
                   <>
-                    <button type="button" className="asst-cam" onClick={() => fileRef.current?.click()} aria-label="Шошгоны зураг нэмэх" title="Шошгоны зураг (Эрээнд оруулах, Ирсэн болгох)"><Camera size={17} /></button>
+                    <button type="button" className="asst-cam" onClick={openCamera} aria-label="Шошгоны зураг нэмэх" title="Шошгоны зураг (Эрээнд оруулах, Ирсэн болгох)"><Camera size={17} /></button>
                     <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files) void addFiles(e.target.files); e.target.value = '' }} />
                   </>
                 )}
