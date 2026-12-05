@@ -11,6 +11,7 @@ const links = [
   { href: '/super/cross-cargo', label: 'Холилдсон ачаа' },
   { href: '/super/announce', label: 'Мэдэгдэл' },
   { href: '/super/warehouses', label: 'Агуулахууд' },
+  { href: '/super/training', label: 'Сургалт' },
   { href: '/super/cargo/new', label: '+ Шинэ карго' },
 ]
 

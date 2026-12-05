@@ -725,3 +725,16 @@
 
 [data-theme="night"] .lx { --lx-paper: #0e141d; --lx-ink: #ece7df; }
 [data-theme="comfort"] .lx { --lx-paper: #f6f1e6; }
+
+/* Сургалтын тод карт (нүүр хуудасны дээд хэсэг) */
+.lx-train { display: flex; align-items: center; gap: 0.9rem; max-width: 520px; margin-bottom: 1.2rem; padding: 0.85rem 1rem; border-radius: 18px; color: #04231d; text-decoration: none;
+  background: linear-gradient(120deg, #f4d38b, #70f5d5); box-shadow: 0 14px 40px -12px rgba(112, 245, 213, 0.6); transition: transform 0.2s var(--lx-ease); position: relative; overflow: hidden; }
+.lx-train:hover { transform: translateY(-2px); }
+.lx-train::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.55) 50%, transparent 70%); transform: translateX(-100%); animation: lx-shine 3.2s ease-in-out infinite; }
+@keyframes lx-shine { 60%, 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .lx-train::after { animation: none; } }
+.lx-train-ic { flex: none; width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; font-size: 1.5rem; background: rgba(4, 35, 29, 0.12); }
+.lx-train-txt { flex: 1; min-width: 0; }
+.lx-train-txt b { display: block; font-size: 1.02rem; line-height: 1.25; }
+.lx-train-txt small { display: block; margin-top: 2px; font-size: 0.8rem; font-weight: 600; opacity: 0.85; }
+.lx-train-go { flex: none; font-weight: 800; font-size: 0.85rem; padding: 0.5rem 0.85rem; border-radius: 12px; background: #04231d; color: #70f5d5; white-space: nowrap; position: relative; z-index: 1; }

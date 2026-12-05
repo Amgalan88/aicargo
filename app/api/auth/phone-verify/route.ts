@@ -22,7 +22,7 @@ const MESSAGES: Record<Extract<StartResult, { ok: false }>['error'], string> = {
   tooMany: 'Хэт олон оролдлого хийлээ. 10 минутын дараа дахин оролдоно уу',
 }
 
-const PURPOSES: Purpose[] = ['signup', 'reset', 'move', 'phone', 'cargo']
+const PURPOSES: Purpose[] = ['signup', 'reset', 'move', 'phone', 'cargo', 'training']
 
 // POST { phone, cargoId?, purpose? } — баталгаажуулалт эхлүүлнэ: код, богино дугаар, хугацааг буцаана (sessionId хэзээ ч биш)
 //   signup — шинэ бүртгэл (бүх каргод заавал); reset — бүх каргод (карго хамаарахгүй); move — очих карго;

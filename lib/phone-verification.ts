@@ -9,7 +9,8 @@ const ATTEMPT_WINDOW_MS = 10 * 60_000
 
 // signup — шинэ бүртгэл, reset — нууц үг сэргээх, move — өөр каргогийн бүртгэлийг шилжүүлэх,
 // phone — нэвтэрсэн хүн өөрийн дугаараа баталгаажуулах / шинэ дугаар руу солих, cargo — шинэ карго нээх эзэмшигч
-export type Purpose = 'signup' | 'reset' | 'move' | 'phone' | 'cargo'
+// training — сургалтад бүртгүүлэх (бүртгэлтэй эсэх хамаарахгүй)
+export type Purpose = 'signup' | 'reset' | 'move' | 'phone' | 'cargo' | 'training'
 
 export type StartResult =
   | { ok: true; id: string; code: string; shortcode: string; expiresAt: string; mock: boolean }
@@ -25,7 +26,9 @@ export async function startVerification(rawPhone: string, cargoId: number | null
   if (!/^\d{8}$/.test(phone)) return { ok: false, error: 'badPhone' }
 
   const existing = await prisma.user.findUnique({ where: { phone }, select: { id: true, cargoId: true, role: true } })
-  if (purpose === 'cargo') {
+  if (purpose === 'training') {
+    // хэн ч бүртгүүлж болно
+  } else if (purpose === 'cargo') {
     if (existing) return { ok: false, error: 'phoneTaken' }
   } else if (purpose === 'phone') {
     // Өөрийн дугаар (баталгаажуулах) эсвэл хэнд ч бүртгэлгүй шинэ дугаар (солих)

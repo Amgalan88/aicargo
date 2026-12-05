@@ -950,3 +950,21 @@ model CustomerPayment {
   @@index([cargoId, status])
   @@index([userId, createdAt])
 }
+
+// Сургалтын бүртгэл (lib/training). Утас Verify.MN-ээр баталгаажсан, QPay-ээр төлнө
+model TrainingSignup {
+  id           Int       @id @default(autoincrement())
+  event        String // TRAINING.key, жш "2026-12-06"
+  phone        String
+  status       String    @default("PENDING") // PENDING | PAID
+  amount       Int
+  secret       String
+  bylInvoiceId Int?      @unique
+  url          String?
+  paidAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@index([event, status])
+  @@index([phone])
+}

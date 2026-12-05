@@ -3159,3 +3159,26 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .qa-times .input { width: 10rem; }
 .qa-times span button { width: 36px; height: 40px; display: grid; place-items: center; border: none; background: none; color: var(--muted); cursor: pointer; }
 .qa-card .qa-addr.late { color: var(--danger); }
+
+/* Сургалтын бүртгэл (/surgalt-burtgel) */
+.tr-page { max-width: 560px; padding-bottom: 3rem; display: grid; gap: 1rem; }
+.tr-hero { border-radius: 22px; padding: 1.6rem 1.4rem; color: #fff; background: radial-gradient(ellipse 120% 120% at 80% 0%, #1f8a86 0, #12485f 50%, #06142a 100%); box-shadow: var(--shadow-lg); }
+.tr-kick { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #70f5d5; }
+.tr-hero h1 { margin: 0.4rem 0 0.3rem; font-size: clamp(1.7rem, 6vw, 2.3rem); line-height: 1.1; letter-spacing: -0.03em; }
+.tr-slogan { color: #f4d38b; font-weight: 700; font-size: 1.02rem; }
+.tr-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.tr-meta span { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 700; padding: 0.4rem 0.75rem; border-radius: 20px; background: rgba(255,255,255,0.12); }
+.tr-meta .tr-price { background: #70f5d5; color: #04231d; }
+.tr-box { padding: 1.3rem 1.2rem; display: grid; gap: 0.8rem; }
+.tr-box h2 { margin: 0; font-size: 1.2rem; display: flex; align-items: center; gap: 0.5rem; }
+.tr-sub { color: var(--muted); font-size: 0.88rem; line-height: 1.5; margin: 0; }
+.tr-box .form-group { margin: 0; }
+.tr-go { width: 100%; justify-content: center; min-height: 50px; font-size: 1rem; }
+.tr-done { padding: 1.6rem 1.2rem; display: grid; gap: 0.6rem; justify-items: center; text-align: center; color: var(--text); }
+.tr-done svg { color: var(--green); }
+.tr-done h2 { margin: 0; font-size: 1.4rem; }
+.tr-agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.tr-agenda li { display: flex; gap: 0.7rem; align-items: flex-start; }
+.tr-agenda b { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem; background: var(--accent); color: var(--on-accent); }
+.tr-agenda span { font-weight: 700; }
+.tr-agenda small { display: block; font-weight: 400; color: var(--muted); font-size: 0.82rem; }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { verifySignature } from '@/lib/byl'
 import { settleBylInvoice } from '@/lib/billing-pay'
 import { settlePurchaseInvoice } from '@/lib/cargo-purchase'
+import { settleTrainingInvoice } from '@/lib/training'
 
 // Byl webhook — invoice.paid ирэхэд каргогийн хугацааг сунгана.
 // Гарын үсгийг түүхий body дээр шалгана; сунгахаасаа өмнө нэхэмжлэхийг Byl-ээс дахин татаж баталгаажуулна.
@@ -19,7 +20,11 @@ export async function POST(req: NextRequest) {
       const invoiceId = Number(ev.data.object.id)
       const r = await settleBylInvoice(invoiceId)
       // Сарын төлбөрийн нэхэмжлэх биш бол — карго нээх худалдан авалт
-      if (r === 'unknown') return NextResponse.json({ ok: true, result: await settlePurchaseInvoice(invoiceId) })
+      if (r === 'unknown') {
+        const p = await settlePurchaseInvoice(invoiceId)
+        // Карго нээх ч биш бол — сургалтын бүртгэл
+        return NextResponse.json({ ok: true, result: p === 'unknown' ? await settleTrainingInvoice(invoiceId) : p })
+      }
       return NextResponse.json({ ok: true, result: r })
     } catch (e) {
       console.error('byl webhook settle', e)

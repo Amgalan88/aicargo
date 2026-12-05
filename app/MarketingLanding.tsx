@@ -15,6 +15,7 @@ import { warehousePath, cloudinaryThumb } from '@/lib/warehouse'
 import HeroMockup from './components/HeroMockup'
 import RouteMap from './components/RouteMap'
 import { AI_SUPPORT_ENABLED } from '@/lib/ai-feature-flag'
+import { TRAINING, trainingVisible } from '@/lib/training-info'
 import PartnerMarquee from './components/PartnerMarquee'
 import ThemeToggle from './components/ThemeToggle'
 import { PartnerContactModal } from './components/PartnerContact'
@@ -263,6 +264,13 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
 
         <div className="lx-hero-grid">
           <div className="lx-hero-copy">
+            {trainingVisible() && (
+              <Link href="/surgalt-burtgel" className="lx-train">
+                <span className="lx-train-ic" aria-hidden>🎓</span>
+                <span className="lx-train-txt"><b>Сургалт: {TRAINING.title}</b><small>{TRAINING.dateLabel} · {TRAINING.timeLabel} · ₮{TRAINING.price.toLocaleString('en-US')}</small></span>
+                <span className="lx-train-go">Бүртгүүлэх</span>
+              </Link>
+            )}
             {AI_SUPPORT_ENABLED && (
               <span className="lx-kicker"><Sparkles size={13} strokeWidth={2.5} />Монголын анхны AI-суурьтай карго платформ</span>
             )}
