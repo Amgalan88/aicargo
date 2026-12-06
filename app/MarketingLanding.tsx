@@ -267,7 +267,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
             {trainingVisible() && (
               <Link href="/surgalt-burtgel" className="lx-train">
                 <span className="lx-train-ic" aria-hidden>🎓</span>
-                <span className="lx-train-txt"><b>Сургалт: {TRAINING.title}</b><small>{TRAINING.dateLabel} · {TRAINING.timeLabel} · ₮{TRAINING.price.toLocaleString('en-US')}</small></span>
+                <span className="lx-train-txt"><b>Сургалт: {TRAINING.title}</b><small>{TRAINING.dateLabel} · {TRAINING.timeLabel} · {TRAINING.platform} · ₮{TRAINING.price.toLocaleString('en-US')}</small></span>
                 <span className="lx-train-go">Бүртгүүлэх</span>
               </Link>
             )}
@@ -295,7 +295,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
               </button>
               <a href="/surgalt" target="_blank" rel="noopener noreferrer" className="lx-offer">
                 <span className="lx-offer-ic"><GraduationCap size={20} /></span>
-                <span className="lx-offer-txt"><b>Карго бизнес сурах</b><small>48 хичээл · ₮700,000 · <span style={{ whiteSpace: 'nowrap' }}>4 нь үнэгүй</span></small></span>
+                <span className="lx-offer-txt"><b>Карго бизнес сурах</b><small>48 хичээл · <span style={{ whiteSpace: 'nowrap' }}>4 нь үнэгүй</span></small></span>
                 <ArrowUpRight size={18} className="lx-offer-go" />
               </a>
             </div>

@@ -68,7 +68,7 @@ export default function TrainingSignupClient() {
       <nav className="nav"><Link href="/"><NavLogo /></Link><div className="nav-links"><Link href="/" className="link-tap">Нүүр</Link></div></nav>
       <div className="page tr-page">
         <div className="tr-hero">
-          <span className="tr-kick">🎓 Онлайн сургалт</span>
+          <span className="tr-kick">🎓 Онлайн сургалт · {TRAINING.platform}</span>
           <h1>{TRAINING.title}</h1>
           <p className="tr-slogan">«{TRAINING.slogan}»</p>
           <div className="tr-meta">
@@ -82,7 +82,7 @@ export default function TrainingSignupClient() {
           <div className="card tr-done">
             <CheckCircle2 size={44} />
             <h2>Бүртгэгдлээ!</h2>
-            <p>Сургалтын линк <b>{TRAINING.dateLabel}, {TRAINING.linkAt}</b>-д таны <b>{paidPhone}</b> дугаарт SMS-ээр очно.</p>
+            <p>{TRAINING.platform}-ийн линк <b>{TRAINING.dateLabel}, {TRAINING.linkAt}</b>-д таны <b>{paidPhone}</b> дугаарт SMS-ээр очно.</p>
             <button type="button" className="btn-ghost btn-sm" onClick={again}>Өөр дугаар бүртгүүлэх</button>
           </div>
         ) : state === 'waiting' ? (
@@ -97,7 +97,7 @@ export default function TrainingSignupClient() {
         ) : (
           <div className="card tr-box">
             <h2>Бүртгүүлэх</h2>
-            <p className="tr-sub">Утсаа баталгаажуулаад QPay-ээр төлнө. Сургалтын линк {TRAINING.linkAt}-д таны утсанд SMS-ээр очно.</p>
+            <p className="tr-sub">Утсаа баталгаажуулаад QPay-ээр төлнө. Сургалт {TRAINING.platform}-ээр болно, линк нь {TRAINING.linkAt}-д таны утсанд SMS-ээр очно.</p>
             <PhoneVerify purpose="training" phone={phone} onPhone={setPhone} onVerified={setVid} />
             {error && <p className="msg-error">{error}</p>}
             <button type="button" className="btn tr-go" disabled={!vid || busy} onClick={submit}>

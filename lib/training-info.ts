@@ -7,6 +7,7 @@ export const TRAINING = {
   hours: 2,
   price: 55_000,
   linkAt: '18:40',
+  platform: 'Google Meet',
   dateLabel: '12 сарын 6, Ням',
   timeLabel: '19:00–21:00',
   agenda: [
