@@ -78,7 +78,7 @@ export default function NamelessSearch({ open, onClose, t }: { open: boolean; on
 
         <form onSubmit={search} style={{ display: 'flex', gap: '0.4rem', padding: '0.6rem', borderBottom: '1px solid var(--border)' }}>
           <input className="input" value={q} onChange={e => setQ(e.target.value)}
-            placeholder={t.searchPh} autoFocus
+            placeholder={t.namelessSearchPh} autoFocus
             style={{ fontSize: '0.82rem', padding: '0.4rem 0.6rem' }} />
           <button className="btn" type="submit" disabled={loading} style={{ fontSize: '0.8rem', padding: '0.4rem 0.7rem', flexShrink: 0 }}>
             {t.namelessSearchBtn}
@@ -94,7 +94,7 @@ export default function NamelessSearch({ open, onClose, t }: { open: boolean; on
             </p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-              {results.map((r, i) => (
+              {results.map((r, i) => { const masked = r.trackCode.includes('•'); return (
                 <div key={r.id} style={{
                   padding: '0.5rem 0.7rem', background: 'var(--bg)',
                   border: '1px solid var(--border)', borderRadius: '8px',
@@ -103,15 +103,15 @@ export default function NamelessSearch({ open, onClose, t }: { open: boolean; on
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
                       <span style={{ fontSize: '0.68rem', color: 'var(--muted)', fontWeight: 700, flexShrink: 0 }}>#{i + 1}</span>
-                      <span onClick={() => copyCode(r.trackCode)} title="Хуулах" style={{
-                        fontFamily: 'monospace', fontWeight: 700, color: 'var(--text)', cursor: 'pointer',
+                      <span onClick={masked ? undefined : () => copyCode(r.trackCode)} title={masked ? undefined : 'Хуулах'} style={{
+                        fontFamily: 'monospace', fontWeight: 700, color: 'var(--text)', cursor: masked ? 'default' : 'pointer',
                         display: 'flex', alignItems: 'center', gap: '0.3rem', minWidth: 0,
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>
                         {r.trackCode}
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, color: 'var(--muted)' }}>
+                        {!masked && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, color: 'var(--muted)' }}>
                           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                        </svg>
+                        </svg>}
                       </span>
                     </div>
                     {r.adminPrice != null && (
@@ -120,7 +120,7 @@ export default function NamelessSearch({ open, onClose, t }: { open: boolean; on
                   </div>
                   {r.description && <span style={{ color: 'var(--muted)', fontSize: '0.76rem' }}>{r.description}</span>}
                 </div>
-              ))}
+              ) })}
               <p style={{ fontSize: '0.72rem', color: 'var(--muted)', lineHeight: 1.5, marginTop: '0.3rem' }}>{t.namelessHint}</p>
             </div>
           )}

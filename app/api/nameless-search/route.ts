@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized } from '@/lib/auth'
+import { parseTrackCode } from '@/lib/track-code'
+import { maskTrackCode } from '@/lib/mask-track-code'
 
 // Эзэн (утас/хэрэглэгч) тодорхойгүйгээр УБ-д ирсэн ачааг жагсаана/трак кодоор
 // хайна — хэрэглэгч өөрийн ачааг эзэнгүй жагсаалтаас олоод компанидаа
@@ -13,7 +15,11 @@ export async function GET(req: NextRequest) {
   if (!user) return unauthorized()
   if (!user.cargoId) return NextResponse.json([])
 
-  const q = req.nextUrl.searchParams.get('q')?.trim().toUpperCase() ?? ''
+  // Жагсаалтад код нуугдмал (maskTrackCode). Хайлт зөвхөн БҮТЭН кодоор — хэсэгчилсэн
+  // хайлтаар нэг нэг тэмдэгт тааж нуусан кодыг сэргээх боломжгүй болгоно.
+  const raw = req.nextUrl.searchParams.get('q')?.trim() ?? ''
+  const q = raw ? parseTrackCode(raw) : ''
+  if (raw && !q) return NextResponse.json([])
 
   const shipments = await prisma.shipment.findMany({
     where: {
@@ -22,11 +28,12 @@ export async function GET(req: NextRequest) {
       phone: null,
       status: 'ARRIVED',
       archived: false,
-      ...(q ? { trackCode: { contains: q } } : {}),
+      ...(q ? { trackCode: q } : {}),
     },
     select: { id: true, trackCode: true, description: true, status: true, adminPrice: true, updatedAt: true },
     orderBy: { updatedAt: 'desc' },
     take: 50,
   })
-  return NextResponse.json(shipments)
+  // Бүтэн кодоор хайсан бол хэрэглэгч кодыг аль хэдийн мэдэж байна
+  return NextResponse.json(q ? shipments : shipments.map(s => ({ ...s, trackCode: maskTrackCode(s.trackCode) })))
 }
