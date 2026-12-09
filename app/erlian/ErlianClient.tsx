@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, Search } from 'lucide-react'
 import { compressImage, type AttachedImage } from '@/app/admin/assistant/media'
 import AssistantCamera from '@/app/admin/assistant/AssistantCamera'
+import UbHandover from './UbHandover'
 import type { PhotoItem } from '@/lib/cargo-lookup'
 
 const STATUS: Record<string, string> = {
@@ -20,6 +21,9 @@ const day = (d: string | Date) => new Date(d).toLocaleDateString('mn-MN', { year
 
 export default function ErlianClient() {
   const [authed, setAuthed] = useState<boolean | null>(null)
+  // Эрээн: хайх, TT санд хадгалах; УБ: TT сангийн ачааг олгох
+  const [role, setRole] = useState<'erlian' | 'ub' | null>(null)
+  const [ubName, setUbName] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,12 +39,18 @@ export default function ErlianClient() {
   // TT санд хадгалсан сүүлийн ачаа
   const [list, setList] = useState<{ id: number; trackCode: string; imageUrl: string; priceMnt: number; createdAt: string }[] | null>(null)
 
+  function checkLogin() {
+    fetch('/api/erlian/login').then(r => r.json())
+      .then(j => { setRole(j.role ?? null); setUbName(j.ubName ?? null); setAuthed(!!j.ok) })
+      .catch(() => setAuthed(false))
+  }
+
   useEffect(() => {
-    fetch('/api/erlian/login').then(r => r.json()).then(j => setAuthed(!!j.ok)).catch(() => setAuthed(false))
+    checkLogin()
   }, [])
 
   const loadList = () => fetch('/api/erlian/parcel').then(r => (r.ok ? r.json() : { parcels: [] })).then(j => setList(j.parcels ?? [])).catch(() => {})
-  useEffect(() => { if (authed) void loadList() }, [authed])
+  useEffect(() => { if (authed && role === 'erlian') void loadList() }, [authed, role])
 
   async function login(e: React.FormEvent) {
     e.preventDefault()
@@ -48,7 +58,7 @@ export default function ErlianClient() {
     const r = await fetch('/api/erlian/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
     const j = await r.json().catch(() => ({}))
     setBusy(false)
-    if (r.ok) setAuthed(true)
+    if (r.ok) checkLogin()
     else setError(j.error || 'Алдаа / 错误')
   }
 
@@ -101,6 +111,8 @@ export default function ErlianClient() {
       else setError(j.error || 'Алдаа / 错误')
     } catch { setError('Холболтын алдаа / 网络错误') } finally { setBusy(false); setSaving(false) }
   }
+
+  if (authed && role === 'ub') return <UbHandover ubName={ubName} />
 
   if (authed === null) return <main className="container" style={{ padding: '2rem 1rem' }}>…</main>
 

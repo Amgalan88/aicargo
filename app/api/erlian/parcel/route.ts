@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { v2 as cloudinary } from 'cloudinary'
 import { prisma } from '@/lib/prisma'
-import { erlianAuthed } from '@/lib/erlian'
+import { erlianAuthed, erlianRole } from '@/lib/erlian'
 import { validImage } from '@/lib/label-read'
 import { parseTrackCode } from '@/lib/track-code'
 import { parsePhone } from '@/lib/phone'
@@ -46,10 +46,19 @@ export async function POST(req: NextRequest) {
 
 // TT санд хадгалсан сүүлийн ачаа (Эрээний ажилтанд)
 export async function GET(req: NextRequest) {
-  if (!(await erlianAuthed(req))) return NextResponse.json({ error: 'Код оруулна уу / 请输入密码' }, { status: 401 })
+  // Эрээн: сүүлд хадгалсан; УБ: олгох (state=open) / олгосон (state=handed), трак кодоор хайна
+  const role = await erlianRole(req)
+  if (!role) return NextResponse.json({ error: 'Код оруулна уу / 请输入密码' }, { status: 401 })
+  const state = req.nextUrl.searchParams.get('state')
+  const raw = req.nextUrl.searchParams.get('q')?.trim() ?? ''
+  const q = raw ? (parseTrackCode(raw) ?? raw.toUpperCase()) : ''
   const parcels = await prisma.erlianParcel.findMany({
-    orderBy: { createdAt: 'desc' }, take: 100,
-    select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, createdAt: true },
+    where: {
+      ...(q ? { trackCode: { contains: q } } : {}),
+      ...(state === 'open' ? { handedAt: null } : state === 'handed' ? { handedAt: { not: null } } : {}),
+    },
+    orderBy: state === 'handed' ? { handedAt: 'desc' } : { createdAt: 'desc' }, take: 100,
+    select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, createdAt: true, handedAt: true, handedPhone: true, handedBy: true },
   })
   return NextResponse.json({ parcels })
 }

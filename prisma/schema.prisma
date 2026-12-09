@@ -975,6 +975,9 @@ model ErlianConfig {
   code      String   @default("")
   ttName    String   @default("TT карго")
   ttPhone   String   @default("")
+  // УБ-ын ажилтан: өөр кодоор нэвтэрч TT сангийн ачааг утсаар олгоно
+  ubName    String   @default("")
+  ubCode    String   @default("")
   updatedAt DateTime @default(now()) @updatedAt
 }
 
@@ -985,6 +988,10 @@ model ErlianParcel {
   phone     String?
   imageUrl  String
   priceMnt  Int
+  // УБ-д олгосон: хэзээ, ямар утсанд, хэн
+  handedAt    DateTime?
+  handedPhone String?
+  handedBy    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 }

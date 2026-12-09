@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   if (!shipments.length) {
     const cargo = await prisma.cargo.findUnique({ where: { id: user.cargoId }, select: { groupId: true } })
     if (cargo?.groupId) {
-      const p = await prisma.erlianParcel.findUnique({ where: { trackCode: q } })
+      const p = await prisma.erlianParcel.findFirst({ where: { trackCode: q, handedAt: null } })
       if (p) {
         const cfg = await erlianConfig()
         return NextResponse.json([{

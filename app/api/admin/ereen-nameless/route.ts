@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     prisma.erlianParcel.findMany({
       where: q ? { trackCode: { contains: q } } : {},
       orderBy: { createdAt: 'desc' }, take: 200,
-      select: { id: true, trackCode: true, phone: true, imageUrl: true, priceMnt: true, createdAt: true },
+      select: { id: true, trackCode: true, phone: true, imageUrl: true, priceMnt: true, createdAt: true, handedAt: true, handedPhone: true },
     }),
   ])
   return NextResponse.json({ ttName: cfg.ttName, ttPhone: cfg.ttPhone, parcels })
