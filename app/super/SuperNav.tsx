@@ -12,6 +12,7 @@ const links = [
   { href: '/super/announce', label: 'Мэдэгдэл' },
   { href: '/super/warehouses', label: 'Агуулахууд' },
   { href: '/super/training', label: 'Сургалт' },
+  { href: '/super/erlian', label: 'Эрээн · TT' },
   { href: '/super/cargo/new', label: '+ Шинэ карго' },
 ]
 

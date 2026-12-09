@@ -968,3 +968,23 @@ model TrainingSignup {
   @@index([event, status])
   @@index([phone])
 }
+
+// Эрээний агуулах (aicargo.mn/erlian): нэвтрэх код, TT каргоны нэр/утас. Нэг мөр (id=1)
+model ErlianConfig {
+  id        Int      @id @default(1)
+  code      String   @default("")
+  ttName    String   @default("TT карго")
+  ttPhone   String   @default("")
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Эрээнд аль ч каргод олдоогүй ачаа — TT каргоны эзэнгүй ачааны сан (зураг + трак код + үнэ)
+model ErlianParcel {
+  id        Int      @id @default(autoincrement())
+  trackCode String   @unique
+  phone     String?
+  imageUrl  String
+  priceMnt  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}

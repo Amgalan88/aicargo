@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { compressImage } from './admin/assistant/media'
 import AssistantCamera from './admin/assistant/AssistantCamera'
-import type { PhotoItem } from './api/track/photo/route'
+import type { PhotoItem } from '@/lib/cargo-lookup'
 import { toast } from 'sonner'
 import { warehousePath, cloudinaryThumb } from '@/lib/warehouse'
 import HeroMockup from './components/HeroMockup'

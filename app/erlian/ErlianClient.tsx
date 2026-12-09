@@ -1,0 +1,187 @@
+'use client'
+// Эрээний агуулахын ажилтан: шошгоны зураг / трак кодоор аль каргоных болохыг хайна (нэр латинаар).
+// Аль ч каргод олдоогүй бол зураг + трак код + ₮ үнийг TT каргоны эзэнгүй ачааны санд хадгална.
+import { useEffect, useRef, useState } from 'react'
+import { Camera, Search } from 'lucide-react'
+import { compressImage, type AttachedImage } from '@/app/admin/assistant/media'
+import AssistantCamera from '@/app/admin/assistant/AssistantCamera'
+import type { PhotoItem } from '@/lib/cargo-lookup'
+
+const STATUS: Record<string, string> = {
+  REGISTERED: '已登记 · Бүртгүүлсэн',
+  EREEN_ARRIVED: '已到二连 · Эрээнд',
+  ARRIVED: '已到乌兰巴托 · Ирсэн',
+  PICKED_UP: '已取件 · Олгосон',
+}
+
+type Lookup = { codes: string[]; phones: string[]; items: PhotoItem[]; found: boolean; tt: { trackCode: string; priceMnt: number; createdAt: string }[] }
+
+const day = (d: string | Date) => new Date(d).toLocaleDateString('mn-MN', { year: 'numeric', month: '2-digit', day: '2-digit' })
+
+export default function ErlianClient() {
+  const [authed, setAuthed] = useState<boolean | null>(null)
+  const [code, setCode] = useState('')
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [res, setRes] = useState<Lookup | null>(null)
+  const [img, setImg] = useState<AttachedImage | null>(null)
+  const [camera, setCamera] = useState(false)
+  const [ttCode, setTtCode] = useState('')
+  const [price, setPrice] = useState('')
+  const [saved, setSaved] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    fetch('/api/erlian/login').then(r => r.json()).then(j => setAuthed(!!j.ok)).catch(() => setAuthed(false))
+  }, [])
+
+  async function login(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    const r = await fetch('/api/erlian/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+    const j = await r.json().catch(() => ({}))
+    setBusy(false)
+    if (r.ok) setAuthed(true)
+    else setError(j.error || 'Алдаа / 错误')
+  }
+
+  function reset() { setError(''); setRes(null); setSaved(''); setPrice('') }
+
+  async function lookup(body: object) {
+    setBusy(true)
+    try {
+      const r = await fetch('/api/erlian/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const j = await r.json().catch(() => ({}))
+      if (r.status === 401) { setAuthed(false); return }
+      if (!r.ok) { setError(j.error || 'Алдаа / 错误'); return }
+      setRes(j)
+      setTtCode(j.codes?.[0] ?? '')
+    } catch { setError('Холболтын алдаа / 网络错误') } finally { setBusy(false) }
+  }
+
+  async function searchCode(e: React.FormEvent) {
+    e.preventDefault()
+    if (!q.trim()) return
+    reset(); setImg(null)
+    await lookup({ code: q.trim() })
+  }
+
+  async function searchPhoto(file: File | undefined) {
+    if (!file) return
+    reset()
+    try {
+      const a = await compressImage(file)
+      setImg(a)
+      await lookup({ image: { mediaType: a.mediaType, data: a.data } })
+    } catch { setError('Зураг уншихад алдаа / 图片读取失败') }
+  }
+
+  function openCamera() {
+    if (!matchMedia('(pointer: coarse)').matches || !navigator.mediaDevices?.getUserMedia) { fileRef.current?.click(); return }
+    setCamera(true)
+  }
+
+  async function saveTT() {
+    if (!img) return
+    setBusy(true); setError('')
+    const r = await fetch('/api/erlian/parcel', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trackCode: ttCode, priceMnt: Number(price.replace(/[^\d]/g, '')), phone: res?.phones?.[0] ?? '', image: { mediaType: img.mediaType, data: img.data } }),
+    })
+    const j = await r.json().catch(() => ({}))
+    setBusy(false)
+    if (r.ok) setSaved(ttCode)
+    else setError(j.error || 'Алдаа / 错误')
+  }
+
+  if (authed === null) return <main className="container" style={{ padding: '2rem 1rem' }}>…</main>
+
+  if (!authed) return (
+    <main className="container" style={{ maxWidth: 420, padding: '3rem 1rem' }}>
+      <h1 className="section-title">Erlian · 二连仓库</h1>
+      <form onSubmit={login} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <label style={{ fontSize: '0.9rem' }}>Нэвтрэх код · 请输入密码</label>
+        <input className="input" type="password" inputMode="text" autoFocus value={code} onChange={e => setCode(e.target.value)} />
+        <button className="btn" disabled={busy || !code}>{busy ? '…' : 'Нэвтрэх · 登录'}</button>
+        {error && <p className="msg-error">{error}</p>}
+      </form>
+    </main>
+  )
+
+  const noHit = res && !res.found && !res.tt.length
+  return (
+    <main className="container" style={{ maxWidth: 560, padding: '1.5rem 1rem 4rem' }}>
+      <h1 className="section-title">Erlian · 二连仓库</h1>
+      <p style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: '-0.5rem' }}>Шошгоны зураг эсвэл трак кодоор хайна · 拍标签或输入单号查询</p>
+
+      <button type="button" className="btn" onClick={openCamera} disabled={busy}
+        style={{ width: '100%', padding: '1rem', fontSize: '1.05rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', margin: '0.75rem 0' }}>
+        <Camera size={22} /> {busy ? '…' : 'Зураг авах · 拍照'}
+      </button>
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => { void searchPhoto(e.target.files?.[0]); e.target.value = '' }} />
+
+      <form onSubmit={searchCode} style={{ display: 'flex', gap: '0.5rem' }}>
+        <input className="input" placeholder="Трак код · 单号" value={q} onChange={e => setQ(e.target.value)} style={{ minWidth: 0 }} />
+        <button className="btn-ghost" disabled={busy} aria-label="Хайх · 查询" style={{ flexShrink: 0, padding: '0 0.9rem' }}><Search size={18} /></button>
+      </form>
+
+      {error && <p className="msg-error">{error}</p>}
+
+      {res && (
+        <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {res.items.map(it => (
+            <div key={`${it.kind}-${it.kind === 'track' ? it.code : it.phone}`} className="card">
+              <div className="card-row"><span className="label">{it.kind === 'track' ? 'Трак код · 单号' : 'Утас · 电话'}</span><strong style={{ fontFamily: 'monospace' }}>{it.kind === 'track' ? it.code : it.phone}</strong></div>
+              {(it.kind === 'track' ? it.matches : it.cargos).length === 0 && (
+                <div className="card-row"><span className="label">Карго · 货运</span><span style={{ color: 'var(--muted)' }}>Олдсонгүй · 未找到</span></div>
+              )}
+              {it.kind === 'track' ? it.matches.map((m, i) => (
+                <div key={i} className="card-row" style={{ alignItems: 'flex-start' }}>
+                  <span className="label">{STATUS[m.status] ?? m.status}</span>
+                  <span style={{ textAlign: 'right' }}>
+                    <strong style={{ color: 'var(--accent)', fontSize: '1.15rem', display: 'block' }}>{m.latin}</strong>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{m.cargo}</span>
+                  </span>
+                </div>
+              )) : it.cargos.map((c, i) => (
+                <div key={i} className="card-row" style={{ alignItems: 'flex-start' }}>
+                  <span className="label">{c.ereen ? 'Эрээний хаяг · 二连地址' : 'Хэрэглэгч · 客户'}</span>
+                  <span style={{ textAlign: 'right' }}>
+                    <strong style={{ color: 'var(--accent)', fontSize: '1.15rem', display: 'block' }}>{c.latin}</strong>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>{c.cargo}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
+
+          {res.tt.map(t => (
+            <div key={t.trackCode} className="card" style={{ borderColor: 'var(--accent)' }}>
+              <strong>TT санд байна · 已在TT库</strong>
+              <div className="card-row"><span className="label">{t.trackCode}</span><span>{day(t.createdAt)} · ₮{t.priceMnt.toLocaleString()}</span></div>
+            </div>
+          ))}
+
+          {noHit && img && !saved && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', borderColor: 'var(--accent)' }}>
+              <strong>Аль ч каргод олдсонгүй → TT санд хадгалах · 未找到 → 存入TT库</strong>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={img.url} alt="" style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 8, background: 'var(--surface2)' }} />
+              <label style={{ fontSize: '0.85rem' }}>Трак код · 单号</label>
+              <input className="input" value={ttCode} onChange={e => setTtCode(e.target.value)} />
+              <label style={{ fontSize: '0.85rem' }}>Үнэ ₮ (төгрөг) · 价格（图格里克）</label>
+              <input className="input" inputMode="numeric" placeholder="жш 5000" value={price} onChange={e => setPrice(e.target.value)} />
+              <button type="button" className="btn" onClick={() => void saveTT()} disabled={busy || !ttCode.trim() || !Number(price.replace(/[^\d]/g, ''))}>
+                {busy ? '…' : 'TT санд хадгалах · 保存'}
+              </button>
+            </div>
+          )}
+          {saved && <p style={{ color: 'var(--accent)', fontWeight: 700 }}>✓ {saved} — TT санд хадгалагдлаа · 已保存</p>}
+        </div>
+      )}
+
+      {camera && <AssistantCamera count={0} max={1} onShot={async f => { setCamera(false); void searchPhoto(f) }} onFiles={f => { setCamera(false); void searchPhoto(f[0]) }} onClose={() => setCamera(false)} />}
+    </main>
+  )
+}
