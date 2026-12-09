@@ -24,6 +24,7 @@ export default function ErlianClient() {
   // Эрээн: хайх, TT санд хадгалах; УБ: TT сангийн ачааг олгох
   const [role, setRole] = useState<'erlian' | 'ub' | null>(null)
   const [ubName, setUbName] = useState<string | null>(null)
+  const [source, setSource] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,11 +38,11 @@ export default function ErlianClient() {
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   // TT санд хадгалсан сүүлийн ачаа
-  const [list, setList] = useState<{ id: number; trackCode: string; imageUrl: string; priceMnt: number; createdAt: string }[] | null>(null)
+  const [list, setList] = useState<{ id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string }[] | null>(null)
 
   function checkLogin() {
     fetch('/api/erlian/login').then(r => r.json())
-      .then(j => { setRole(j.role ?? null); setUbName(j.ubName ?? null); setAuthed(!!j.ok) })
+      .then(j => { setRole(j.role ?? null); setUbName(j.ubName ?? null); setSource(j.source ?? null); setAuthed(!!j.ok) })
       .catch(() => setAuthed(false))
   }
 
@@ -131,7 +132,7 @@ export default function ErlianClient() {
   const noHit = res && !res.found && !res.tt.length
   return (
     <main className="container" style={{ maxWidth: 560, padding: '1.5rem 1rem 4rem' }}>
-      <h1 className="section-title">Erlian · 二连仓库</h1>
+      <h1 className="section-title">Erlian · 二连仓库{source ? ` · ${source}` : ""}</h1>
       <p style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: '-0.5rem' }}>Шошгоны зураг эсвэл трак кодоор хайна · 拍标签或输入单号查询</p>
 
       <button type="button" className="btn" onClick={openCamera} disabled={busy}
@@ -208,7 +209,7 @@ export default function ErlianClient() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.imageUrl} alt={p.trackCode} loading="lazy" style={{ width: '100%', height: 110, objectFit: 'cover', borderRadius: 6 }} />
               <b style={{ fontFamily: 'monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}>{p.trackCode}</b>
-              <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{new Date(p.createdAt).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · ₮{p.priceMnt.toLocaleString('en-US')}</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{new Date(p.createdAt).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}{p.source ? ` · ${p.source}` : ''} · ₮{p.priceMnt.toLocaleString('en-US')}</span>
             </a>
           ))}
         </div>

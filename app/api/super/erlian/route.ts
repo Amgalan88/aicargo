@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     erlianConfig(),
     prisma.erlianParcel.findMany({ orderBy: { createdAt: 'desc' }, take: 300 }),
   ])
-  return NextResponse.json({ code: cfg.code, ttName: cfg.ttName, ttPhone: cfg.ttPhone, ubName: cfg.ubName, ubCode: cfg.ubCode, parcels })
+  return NextResponse.json({ code: cfg.code, code2: cfg.code2, ttName: cfg.ttName, ttPhone: cfg.ttPhone, ubName: cfg.ubName, ubCode: cfg.ubCode, parcels })
 }
 
 export async function PUT(req: NextRequest) {
@@ -29,9 +29,12 @@ export async function PUT(req: NextRequest) {
   const ubName = String(b.ubName ?? '').trim().slice(0, 60)
   const ubCode = String(b.ubCode ?? '').trim().slice(0, 40)
   if (ubCode && ubCode.length < 4) return NextResponse.json({ error: 'УБ-ын код дор хаяж 4 тэмдэгт' }, { status: 400 })
-  if (code && ubCode && code === ubCode) return NextResponse.json({ error: 'Эрээн, УБ-ын код ялгаатай байх ёстой' }, { status: 400 })
+  const code2 = String(b.code2 ?? '').trim().slice(0, 40)
+  if (code2 && code2.length < 4) return NextResponse.json({ error: 'Код дор хаяж 4 тэмдэгт' }, { status: 400 })
+  const set = [code, code2, ubCode].filter(Boolean)
+  if (new Set(set).size !== set.length) return NextResponse.json({ error: '3 код бүгд өөр байх ёстой' }, { status: 400 })
   if (code && code.length < 4) return NextResponse.json({ error: 'Код дор хаяж 4 тэмдэгт' }, { status: 400 })
-  await prisma.erlianConfig.upsert({ where: { id: 1 }, create: { id: 1, code, ttName, ttPhone, ubName, ubCode }, update: { code, ttName, ttPhone, ubName, ubCode } })
+  await prisma.erlianConfig.upsert({ where: { id: 1 }, create: { id: 1, code, code2, ttName, ttPhone, ubName, ubCode }, update: { code, code2, ttName, ttPhone, ubName, ubCode } })
   return NextResponse.json({ ok: true })
 }
 

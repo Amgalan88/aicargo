@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
         const cfg = await erlianConfig()
         return NextResponse.json([{
           id: -p.id, trackCode: p.trackCode, description: null, status: 'TT', adminPrice: p.priceMnt, updatedAt: p.createdAt,
-          tt: { name: cfg.ttName, phone: cfg.ttPhone, imageUrl: p.imageUrl },
+          tt: { name: cfg.ttName, phone: cfg.ttPhone, imageUrl: p.imageUrl, source: p.source },
         }])
       }
     }

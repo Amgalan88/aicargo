@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { v2 as cloudinary } from 'cloudinary'
 import { prisma } from '@/lib/prisma'
-import { erlianAuthed, erlianRole } from '@/lib/erlian'
+import { erlianAuth, erlianRole } from '@/lib/erlian'
 import { validImage } from '@/lib/label-read'
 import { parseTrackCode } from '@/lib/track-code'
 import { parsePhone } from '@/lib/phone'
@@ -16,7 +16,8 @@ cloudinary.config({
 })
 
 export async function POST(req: NextRequest) {
-  if (!(await erlianAuthed(req))) return NextResponse.json({ error: 'Код оруулна уу / 请输入密码' }, { status: 401 })
+  const auth = await erlianAuth(req)
+  if (auth?.role !== 'erlian') return NextResponse.json({ error: 'Код оруулна уу / 请输入密码' }, { status: 401 })
   const body = await req.json().catch(() => ({}))
   const trackCode = parseTrackCode(body?.trackCode)
   if (!trackCode) return NextResponse.json({ error: 'Трак код буруу / 单号有误' }, { status: 400 })
@@ -38,8 +39,8 @@ export async function POST(req: NextRequest) {
   const phone = parsePhone(body?.phone) ?? null
   const row = await prisma.erlianParcel.upsert({
     where: { trackCode },
-    create: { trackCode, phone, imageUrl: up.secure_url, priceMnt },
-    update: { phone, imageUrl: up.secure_url, priceMnt },
+    create: { trackCode, phone, imageUrl: up.secure_url, priceMnt, source: auth.source },
+    update: { phone, imageUrl: up.secure_url, priceMnt, source: auth.source },
   })
   return NextResponse.json({ ok: true, id: row.id })
 }
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
       ...(state === 'open' ? { handedAt: null } : state === 'handed' ? { handedAt: { not: null } } : {}),
     },
     orderBy: state === 'handed' ? { handedAt: 'desc' } : { createdAt: 'desc' }, take: 100,
-    select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, createdAt: true, handedAt: true, handedPhone: true, handedBy: true },
+    select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, source: true, createdAt: true, handedAt: true, handedPhone: true, handedBy: true },
   })
   return NextResponse.json({ parcels })
 }

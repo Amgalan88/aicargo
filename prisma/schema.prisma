@@ -972,7 +972,8 @@ model TrainingSignup {
 // Эрээний агуулах (aicargo.mn/erlian): нэвтрэх код, TT каргоны нэр/утас. Нэг мөр (id=1)
 model ErlianConfig {
   id        Int      @id @default(1)
-  code      String   @default("")
+  code      String   @default("") // Эрээн 9-24 агуулах
+  code2     String   @default("") // Эрээн 5-24 агуулах
   ttName    String   @default("TT карго")
   ttPhone   String   @default("")
   // УБ-ын ажилтан: өөр кодоор нэвтэрч TT сангийн ачааг утсаар олгоно
@@ -987,6 +988,7 @@ model ErlianParcel {
   trackCode String   @unique
   phone     String?
   imageUrl  String
+  source    String? // аль агуулахаас: "9-24" | "5-24"
   priceMnt  Int
   // УБ-д олгосон: хэзээ, ямар утсанд, хэн
   handedAt    DateTime?

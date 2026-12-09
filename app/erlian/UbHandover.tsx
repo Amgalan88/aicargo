@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 
-type Parcel = { id: number; trackCode: string; imageUrl: string; priceMnt: number; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null }
+type Parcel = { id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export default function UbHandover({ ubName }: { ubName: string | null }) {
@@ -61,7 +61,7 @@ export default function UbHandover({ ubName }: { ubName: string | null }) {
               <a href={p.imageUrl} target="_blank" rel="noreferrer" style={{ flexShrink: 0 }}><img src={p.imageUrl} alt={p.trackCode} loading="lazy" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 6 }} /></a>
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                 <b style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{p.trackCode}</b>
-                <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{when(p.createdAt)} · <b style={{ color: 'var(--accent)' }}>₮{p.priceMnt.toLocaleString('en-US')}</b></span>
+                <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{when(p.createdAt)}{p.source ? ` · ${p.source}` : ''} · <b style={{ color: 'var(--accent)' }}>₮{p.priceMnt.toLocaleString('en-US')}</b></span>
                 {p.handedAt ? (
                   <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--green)' }}>✓ {p.handedPhone} · {when(p.handedAt)}{p.handedBy ? ` · ${p.handedBy}` : ''}</span>
                 ) : (

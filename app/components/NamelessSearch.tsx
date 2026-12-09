@@ -11,7 +11,7 @@ interface Result {
   adminPrice: string | number | null
   updatedAt: string
   // Эрээнд аль ч каргод олдоогүй тул TT карго руу илгээсэн ачаа
-  tt?: { name: string; phone: string; imageUrl: string }
+  tt?: { name: string; phone: string; imageUrl: string; source?: string | null }
 }
 
 export default function NamelessSearch({ open, onClose, t }: { open: boolean; onClose: () => void; t: UserDict }) {
@@ -102,7 +102,7 @@ export default function NamelessSearch({ open, onClose, t }: { open: boolean; on
                   fontSize: '0.79rem', display: 'flex', flexDirection: 'column', gap: '0.3rem',
                 }}>
                   <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{r.trackCode}</span>
-                  <span>Энэ ачаа Эрээнээс <b>{r.tt.name}</b> руу илгээгдсэн.</span>
+                  <span>Энэ ачаа Эрээнээс{r.tt.source ? ` (${r.tt.source} агуулах)` : ''} <b>{r.tt.name}</b> руу илгээгдсэн.</span>
                   {r.tt.phone && <a href={`tel:${r.tt.phone}`} style={{ fontWeight: 700, color: 'var(--accent)' }}>☎ {r.tt.phone}</a>}
                   <span style={{ color: 'var(--muted)' }}>
                     {new Date(r.updatedAt).toLocaleDateString('mn-MN', { year: 'numeric', month: '2-digit', day: '2-digit' })}

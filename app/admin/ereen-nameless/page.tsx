@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Copy } from 'lucide-react'
 
-type Parcel = { id: number; trackCode: string; phone: string | null; imageUrl: string; priceMnt: number; createdAt: string; handedAt: string | null; handedPhone: string | null }
+type Parcel = { id: number; trackCode: string; phone: string | null; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export default function EreenNameless() {
@@ -39,7 +39,7 @@ export default function EreenNameless() {
                 style={{ all: 'unset', cursor: 'pointer', fontFamily: 'monospace', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                 {p.trackCode} <Copy size={13} style={{ color: 'var(--muted)' }} />
               </button>
-              <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{when(p.createdAt)}{p.phone ? ` · ${p.phone}` : ''}</span>
+              <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{when(p.createdAt)}{p.source ? ` · ${p.source}` : ''}{p.phone ? ` · ${p.phone}` : ''}</span>
               <span style={{ fontWeight: 700, color: 'var(--accent)' }}>₮{p.priceMnt.toLocaleString('en-US')}</span>
               {p.handedAt && <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--green)' }}>✓ Олгосон {when(p.handedAt)} · {p.handedPhone}</span>}
             </div>
