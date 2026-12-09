@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest } from '@/lib/auth'
 
-// Нэвтрээгүй болон энгийн хэрэглэгчид хувийн мэдээлэл (утас, нэр) буцаахгүй
+// Нэвтэрсэн энгийн хэрэглэгчид бусдын утас, нэрийг буцаахгүй.
+// Нэвтрээгүй трак хайлт эзнийг нь харуулна (эзэмшигчийн шийдвэр, 2026-12-09).
 const PUBLIC_SELECT = {
   trackCode: true, description: true, status: true,
   adminPrice: true, adminNote: true, createdAt: true, updatedAt: true,
@@ -75,7 +76,7 @@ export async function GET(
 
   const shipment = await prisma.shipment.findFirst({
     where,
-    select: PUBLIC_SELECT,
+    select: ADMIN_SELECT,
     orderBy: { updatedAt: 'desc' },
   })
 

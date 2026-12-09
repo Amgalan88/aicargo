@@ -8,8 +8,10 @@ import { Reveal, Stagger, StaggerItem, CountUpStat } from './components/motion'
 import {
   Globe, Package, FileSpreadsheet, Sparkles, Bell, BarChart3, Monitor, Search, Check, Gift,
   Warehouse as WarehouseIcon, ArrowRight, Factory, Wrench, User, X, Smartphone, HandCoins,
-  MessageCircleQuestion, Clock, ShieldCheck, CreditCard, Phone, GraduationCap, ArrowUpRight,
+  MessageCircleQuestion, Clock, ShieldCheck, CreditCard, Phone, GraduationCap, ArrowUpRight, Camera,
 } from 'lucide-react'
+import { compressImage } from './admin/assistant/media'
+import type { PhotoItem } from './api/track/photo/route'
 import { toast } from 'sonner'
 import { warehousePath, cloudinaryThumb } from '@/lib/warehouse'
 import HeroMockup from './components/HeroMockup'
@@ -138,6 +140,9 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
   const [result, setResult] = useState<any>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  // Шошгоны зургаас трак код / утас уншиж аль каргоных болохыг харуулна
+  const [photoItems, setPhotoItems] = useState<PhotoItem[] | null>(null)
+  const photoRef = useRef<HTMLInputElement>(null)
   const [demoOpen, setDemoOpen] = useState(false)
   const [showSticky, setShowSticky] = useState(false)
   const [navSolid, setNavSolid] = useState(false)
@@ -173,12 +178,37 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
     setLoading(true)
     setError('')
     setResult(null)
+    setPhotoItems(null)
     try {
       const res = await fetch(`/api/track/${encodeURIComponent(val)}`)
       if (res.ok) setResult(await res.json())
       else setError('Бараа олдсонгүй. Трак кодоо шалгана уу.')
     } catch {
       setError('Холболтын алдаа гарлаа.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function searchPhoto(file: File | undefined) {
+    if (!file) return
+    setLoading(true)
+    setError('')
+    setResult(null)
+    setPhotoItems(null)
+    try {
+      const img = await compressImage(file)
+      URL.revokeObjectURL(img.url)
+      const res = await fetch('/api/track/photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: { mediaType: img.mediaType, data: img.data } }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (res.ok) setPhotoItems(j.items ?? [])
+      else setError(j.error || 'Зураг уншихад алдаа гарлаа.')
+    } catch {
+      setError('Зураг уншихад алдаа гарлаа.')
     } finally {
       setLoading(false)
     }
@@ -517,18 +547,54 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
                   onKeyDown={e => e.key === 'Enter' && search()}
                   style={{ minWidth: 0 }}
                 />
+                <button type="button" className="btn-ghost" onClick={() => photoRef.current?.click()} disabled={loading}
+                  aria-label="Шошгоны зургаар шалгах" title="Шошгоны зургаар шалгах"
+                  style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.75rem' }}>
+                  <Camera size={18} />
+                </button>
+                <input ref={photoRef} type="file" accept="image/*" hidden
+                  onChange={e => { searchPhoto(e.target.files?.[0]); e.target.value = '' }} />
                 <button type="button" className="btn" onClick={search} disabled={loading} style={{ flexShrink: 0 }}>
                   {loading ? '...' : 'Шалгах'}
                 </button>
               </div>
               {error && <p className="msg-error">{error}</p>}
+              {photoItems && photoItems.map(it => (
+                <div key={`${it.kind}-${it.kind === 'track' ? it.code : it.phone}`} className="card" style={{ marginTop: '0.75rem' }}>
+                  {it.kind === 'track' ? (
+                    <>
+                      <div className="card-row"><span className="label">Трак код</span><strong style={{ fontFamily: 'monospace', fontSize: 'var(--fs-sm)' }}>{it.code}</strong></div>
+                      {it.matches.length === 0 && <div className="card-row"><span className="label">Карго</span><span style={{ color: 'var(--muted)' }}>Аль ч каргод бүртгэлгүй</span></div>}
+                      {it.matches.map((m, i) => (
+                        <div key={i} style={i ? { borderTop: '1px dashed var(--border)', marginTop: '0.4rem', paddingTop: '0.4rem' } : undefined}>
+                          <div className="card-row"><span className="label">Карго</span><strong style={{ color: 'var(--accent)' }}>{m.cargo}</strong></div>
+                          {m.phone && <div className="card-row"><span className="label">Хэрэглэгч</span><strong>{m.phone}{m.name ? ` · ${m.name}` : ''}</strong></div>}
+                          <div className="card-row"><span className="label">Статус</span><span className={`badge badge-${m.status}`}>{STATUS_LABEL[m.status] ?? m.status}</span></div>
+                          {m.price != null && <div className="card-row"><span className="label">Төлбөр</span><strong style={{ color: 'var(--accent)' }}>₮{m.price.toLocaleString()}</strong></div>}
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <>
+                      <div className="card-row"><span className="label">Утас</span><strong>{it.phone}</strong></div>
+                      {it.cargos.length === 0 && <div className="card-row"><span className="label">Карго</span><span style={{ color: 'var(--muted)' }}>Аль ч каргод бүртгэлгүй</span></div>}
+                      {it.cargos.map((c, i) => (
+                        <div key={i} className="card-row">
+                          <span className="label">{c.ereen ? 'Эрээний хаяг' : 'Карго'}</span>
+                          <strong style={{ color: 'var(--accent)' }}>{c.cargo}{c.name ? ` · ${c.name}` : ''}</strong>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+              ))}
               {result && (
                 <div className="card" style={{ marginTop: '0.75rem' }}>
                   {result.cargo?.name && (
                     <div className="card-row"><span className="label">Карго</span><strong style={{ color: 'var(--accent)' }}>{result.cargo.name}</strong></div>
                   )}
                   <div className="card-row"><span className="label">Трак код</span><strong style={{ fontFamily: 'monospace', fontSize: 'var(--fs-sm)' }}>{result.trackCode}</strong></div>
-                  {/* Утсыг API зөвхөн super admin-д буцаана */}
+                  {/* Бүртгүүлсэн хэрэглэгчийн утас, нэр */}
                   {(result.user?.phone || result.phone) && (
                     <div className="card-row"><span className="label">Хэрэглэгч</span><strong>{result.user?.phone || result.phone}{result.user?.name ? ` · ${result.user.name}` : ''}</strong></div>
                   )}
