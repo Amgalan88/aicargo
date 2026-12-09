@@ -30,6 +30,7 @@ export default function ErlianClient() {
   const [ttCode, setTtCode] = useState('')
   const [price, setPrice] = useState('')
   const [saved, setSaved] = useState('')
+  const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   // TT санд хадгалсан сүүлийн ачаа
   const [list, setList] = useState<{ id: number; trackCode: string; imageUrl: string; priceMnt: number; createdAt: string }[] | null>(null)
@@ -88,16 +89,17 @@ export default function ErlianClient() {
   }
 
   async function saveTT() {
-    if (!img) return
-    setBusy(true); setError('')
-    const r = await fetch('/api/erlian/parcel', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ trackCode: ttCode, priceMnt: Number(price.replace(/[^\d]/g, '')), phone: res?.phones?.[0] ?? '', image: { mediaType: img.mediaType, data: img.data } }),
-    })
-    const j = await r.json().catch(() => ({}))
-    setBusy(false)
-    if (r.ok) { setSaved(ttCode); void loadList() }
-    else setError(j.error || 'Алдаа / 错误')
+    if (!img || saving) return
+    setBusy(true); setSaving(true); setError('')
+    try {
+      const r = await fetch('/api/erlian/parcel', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trackCode: ttCode, priceMnt: Number(price.replace(/[^\d]/g, '')), phone: res?.phones?.[0] ?? '', image: { mediaType: img.mediaType, data: img.data } }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (r.ok) { setSaved(ttCode); void loadList() }
+      else setError(j.error || 'Алдаа / 错误')
+    } catch { setError('Холболтын алдаа / 网络错误') } finally { setBusy(false); setSaving(false) }
   }
 
   if (authed === null) return <main className="container" style={{ padding: '2rem 1rem' }}>…</main>
@@ -197,6 +199,18 @@ export default function ErlianClient() {
               <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{new Date(p.createdAt).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · ₮{p.priceMnt.toLocaleString('en-US')}</span>
             </a>
           ))}
+        </div>
+      )}
+
+      {/* Хадгалж байх үед бүх дэлгэцийг хааж, өөр юм дарах боломжгүй */}
+      {saving && (
+        <div role="alertdialog" aria-live="assertive" aria-label="Хадгалж байна" style={{
+          position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.55)',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '1rem', color: '#fff', touchAction: 'none',
+        }}>
+          <span className="erl-spin" aria-hidden="true" style={{ width: 48, height: 48, border: '5px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%' }} />
+          <strong style={{ fontSize: '1.2rem', textAlign: 'center' }}>Хадгалж байна…<br />正在保存，请稍候…</strong>
+          <style>{'@keyframes erlspin{to{transform:rotate(360deg)}}.erl-spin{animation:erlspin .8s linear infinite}'}</style>
         </div>
       )}
 

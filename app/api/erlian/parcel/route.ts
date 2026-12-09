@@ -25,14 +25,16 @@ export async function POST(req: NextRequest) {
   const img = validImage(body?.image)
   if (!img) return NextResponse.json({ error: 'Зураг алга / 缺少图片' }, { status: 400 })
 
-  // Хадгалах үед ч аль нэг каргод бүртгэлтэй болсон эсэхийг дахин шалгана
-  const taken = await prisma.shipment.findFirst({ where: { trackCode }, select: { cargo: { select: { name: true } } } })
-  if (taken) return NextResponse.json({ error: `${taken.cargo.name} каргод бүртгэлтэй / 已登记` }, { status: 409 })
-
-  const up = await cloudinary.uploader.upload(`data:${img.mediaType};base64,${img.data}`, {
-    folder: 'erlian-tt',
-    transformation: [{ width: 1600, height: 1600, crop: 'limit', quality: 'auto', fetch_format: 'auto' }],
-  })
+  // Хурдны тулд: каргод бүртгэлтэй эсэхийн шалгалт, зургийн upload зэрэг явна. Клиент зургийг аль хэдийн
+  // ~1400px JPEG болгож шахсан тул Cloudinary дээр дахин боловсруулахгүй (upload-ыг удаашруулдаг байв)
+  const [taken, up] = await Promise.all([
+    prisma.shipment.findFirst({ where: { trackCode }, select: { cargo: { select: { name: true } } } }),
+    cloudinary.uploader.upload(`data:${img.mediaType};base64,${img.data}`, { folder: 'erlian-tt' }),
+  ])
+  if (taken) {
+    void cloudinary.uploader.destroy(up.public_id).catch(() => {})
+    return NextResponse.json({ error: `${taken.cargo.name} каргод бүртгэлтэй / 已登记` }, { status: 409 })
+  }
   const phone = parsePhone(body?.phone) ?? null
   const row = await prisma.erlianParcel.upsert({
     where: { trackCode },

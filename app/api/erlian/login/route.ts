@@ -25,6 +25,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Код буруу байна / 密码错误' }, { status: 401 })
   }
   const res = NextResponse.json({ ok: true })
-  res.cookies.set(ERLIAN_COOKIE, erlianToken(cfg.code), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 90 })
+  res.cookies.set(ERLIAN_COOKIE, erlianToken(cfg.code), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 365 })
   return res
 }

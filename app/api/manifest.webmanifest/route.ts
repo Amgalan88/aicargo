@@ -10,6 +10,26 @@ function appShortName(name: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  // aicargo.mn/erlian-ийг утсанд суулгахад тусдаа апп болж шууд /erlian нээгдэнэ
+  if (req.nextUrl.searchParams.get('app') === 'erlian') {
+    return new Response(JSON.stringify({
+      name: 'Erlian · AiCargo',
+      short_name: 'Erlian',
+      description: 'Эрээний агуулахын ачаа хайлт · 二连仓库查询',
+      id: '/erlian',
+      start_url: '/erlian',
+      scope: '/erlian',
+      display: 'standalone',
+      background_color: '#f5f4ef',
+      theme_color: '#c05a2a',
+      orientation: 'portrait',
+      icons: [
+        { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    }), { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-cache, no-store' } })
+  }
+
   const slug = req.headers.get('x-cargo-slug')
   let name = 'Aicargo'
   let shortName = 'Aicargo'
