@@ -528,6 +528,10 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
                     <div className="card-row"><span className="label">Карго</span><strong style={{ color: 'var(--accent)' }}>{result.cargo.name}</strong></div>
                   )}
                   <div className="card-row"><span className="label">Трак код</span><strong style={{ fontFamily: 'monospace', fontSize: 'var(--fs-sm)' }}>{result.trackCode}</strong></div>
+                  {/* Утсыг API зөвхөн super admin-д буцаана */}
+                  {(result.user?.phone || result.phone) && (
+                    <div className="card-row"><span className="label">Хэрэглэгч</span><strong>{result.user?.phone || result.phone}{result.user?.name ? ` · ${result.user.name}` : ''}</strong></div>
+                  )}
                   <div className="card-row"><span className="label">Статус</span><span className={`badge badge-${result.status}`}>{STATUS_LABEL[result.status] ?? result.status}</span></div>
                   {result.adminPrice && (
                     <div className="card-row"><span className="label">Төлбөр</span><strong style={{ color: 'var(--accent)' }}>₮{Number(result.adminPrice).toLocaleString()}</strong></div>

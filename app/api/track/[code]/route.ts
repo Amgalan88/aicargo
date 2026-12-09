@@ -25,6 +25,17 @@ export async function GET(
   const authUser = await getVerifiedUserFromRequest(req)
   const isAdmin = authUser?.role === 'ADMIN' || authUser?.role === 'SUPER_ADMIN'
 
+  // Super admin (aicargo.mn нүүрнээс): бүх каргоос хайж, бүртгүүлсэн хэрэглэгчийн утсыг харуулна
+  if (authUser?.role === 'SUPER_ADMIN') {
+    const shipment = await prisma.shipment.findFirst({
+      where: { trackCode: q },
+      select: ADMIN_SELECT,
+      orderBy: { updatedAt: 'desc' },
+    })
+    if (!shipment) return NextResponse.json({ error: 'Бараа олдсонгүй' }, { status: 404 })
+    return NextResponse.json(shipment)
+  }
+
   // Logged-in user: scope to their cargo only
   if (authUser?.cargoId) {
     const shipment = await prisma.shipment.findFirst({
