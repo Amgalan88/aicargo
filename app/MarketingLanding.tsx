@@ -11,6 +11,7 @@ import {
   MessageCircleQuestion, Clock, ShieldCheck, CreditCard, Phone, GraduationCap, ArrowUpRight, Camera,
 } from 'lucide-react'
 import { compressImage } from './admin/assistant/media'
+import AssistantCamera from './admin/assistant/AssistantCamera'
 import type { PhotoItem } from './api/track/photo/route'
 import { toast } from 'sonner'
 import { warehousePath, cloudinaryThumb } from '@/lib/warehouse'
@@ -143,6 +144,12 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
   // Шошгоны зургаас трак код / утас уншиж аль каргоных болохыг харуулна
   const [photoItems, setPhotoItems] = useState<PhotoItem[] | null>(null)
   const photoRef = useRef<HTMLInputElement>(null)
+  const [camera, setCamera] = useState(false)
+  // Утсан дээр апп доторх камер шууд нээгдэнэ; компьютер эсвэл камер дэмжихгүй бол файл сонгоно
+  function openCamera() {
+    if (!matchMedia('(pointer: coarse)').matches || !navigator.mediaDevices?.getUserMedia) { photoRef.current?.click(); return }
+    setCamera(true)
+  }
   const [demoOpen, setDemoOpen] = useState(false)
   const [showSticky, setShowSticky] = useState(false)
   const [navSolid, setNavSolid] = useState(false)
@@ -547,7 +554,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
                   onKeyDown={e => e.key === 'Enter' && search()}
                   style={{ minWidth: 0 }}
                 />
-                <button type="button" className="btn-ghost" onClick={() => photoRef.current?.click()} disabled={loading}
+                <button type="button" className="btn-ghost" onClick={openCamera} disabled={loading}
                   aria-label="Шошгоны зургаар шалгах" title="Шошгоны зургаар шалгах"
                   style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 0.75rem' }}>
                   <Camera size={18} />
@@ -616,6 +623,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
           </div>
         </section>
       </main>
+      {camera && <AssistantCamera count={0} max={1} onShot={async f => { setCamera(false); void searchPhoto(f) }} onFiles={f => { setCamera(false); void searchPhoto(f[0]) }} onClose={() => setCamera(false)} />}
       {contactOpen && <PartnerContactModal onClose={() => setContactOpen(false)} />}
 
       <footer className="lx-footer">
