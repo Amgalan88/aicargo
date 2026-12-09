@@ -31,10 +31,15 @@ export default function ErlianClient() {
   const [price, setPrice] = useState('')
   const [saved, setSaved] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  // TT санд хадгалсан сүүлийн ачаа
+  const [list, setList] = useState<{ id: number; trackCode: string; imageUrl: string; priceMnt: number; createdAt: string }[] | null>(null)
 
   useEffect(() => {
     fetch('/api/erlian/login').then(r => r.json()).then(j => setAuthed(!!j.ok)).catch(() => setAuthed(false))
   }, [])
+
+  const loadList = () => fetch('/api/erlian/parcel').then(r => (r.ok ? r.json() : { parcels: [] })).then(j => setList(j.parcels ?? [])).catch(() => {})
+  useEffect(() => { if (authed) void loadList() }, [authed])
 
   async function login(e: React.FormEvent) {
     e.preventDefault()
@@ -91,7 +96,7 @@ export default function ErlianClient() {
     })
     const j = await r.json().catch(() => ({}))
     setBusy(false)
-    if (r.ok) setSaved(ttCode)
+    if (r.ok) { setSaved(ttCode); void loadList() }
     else setError(j.error || 'Алдаа / 错误')
   }
 
@@ -178,6 +183,20 @@ export default function ErlianClient() {
             </div>
           )}
           {saved && <p style={{ color: 'var(--accent)', fontWeight: 700 }}>✓ {saved} — TT санд хадгалагдлаа · 已保存</p>}
+        </div>
+      )}
+
+      <h2 style={{ fontSize: '1.05rem', margin: '2rem 0 0.6rem' }}>TT санд хадгалсан · 已存入TT库 ({list?.length ?? 0})</h2>
+      {list === null ? <p className="empty">…</p> : !list.length ? <p className="empty">Одоогоор алга · 暂无</p> : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.6rem' }}>
+          {list.map(p => (
+            <a key={p.id} href={p.imageUrl} target="_blank" rel="noreferrer" className="card" style={{ padding: '0.45rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', textDecoration: 'none', color: 'inherit' }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.imageUrl} alt={p.trackCode} loading="lazy" style={{ width: '100%', height: 110, objectFit: 'cover', borderRadius: 6 }} />
+              <b style={{ fontFamily: 'monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}>{p.trackCode}</b>
+              <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{new Date(p.createdAt).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · ₮{p.priceMnt.toLocaleString('en-US')}</span>
+            </a>
+          ))}
         </div>
       )}
 

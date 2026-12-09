@@ -41,3 +41,13 @@ export async function POST(req: NextRequest) {
   })
   return NextResponse.json({ ok: true, id: row.id })
 }
+
+// TT санд хадгалсан сүүлийн ачаа (Эрээний ажилтанд)
+export async function GET(req: NextRequest) {
+  if (!(await erlianAuthed(req))) return NextResponse.json({ error: 'Код оруулна уу / 请输入密码' }, { status: 401 })
+  const parcels = await prisma.erlianParcel.findMany({
+    orderBy: { createdAt: 'desc' }, take: 100,
+    select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, createdAt: true },
+  })
+  return NextResponse.json({ parcels })
+}

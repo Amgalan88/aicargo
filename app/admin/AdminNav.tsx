@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Ticket,
   ClipboardList, PackageOpen, PackageCheck, HandCoins, History, Truck,
   Users, Megaphone, CircleHelp, Settings, Sparkles, ScrollText, SearchCheck,
-  Bell, LogOut, Link2, Check, ShoppingCart, PlayCircle, CalendarClock, Ellipsis, ChevronDown, X, Gift, QrCode,
+  Bell, LogOut, Link2, Check, ShoppingCart, PlayCircle, CalendarClock, Ellipsis, ChevronDown, X, Gift, QrCode, Images,
   type LucideIcon,
 } from 'lucide-react'
 import NavLogo from '@/app/components/NavLogo'
@@ -151,7 +151,7 @@ export default function AdminNav({
     { href: '/admin/notify', label: 'Мэдэгдэл', icon: Megaphone, tuck: payEnabled },
   ]
   const more: NavLink[] = [
-    ...(hasGroup ? [{ href: '/admin/group-search', label: 'Групп хайлт', icon: SearchCheck }] : []),
+    ...(hasGroup ? [{ href: '/admin/group-search', label: 'Групп хайлт', icon: SearchCheck }, { href: '/admin/ereen-nameless', label: 'Эрээн нэр дугааргүй', icon: Images }] : []),
     ...(AI_SUPPORT_ENABLED ? [{ href: '/admin/ai', label: 'AI туслах', icon: Sparkles }] : []),
     { href: '/admin/faq', label: 'FAQ', icon: CircleHelp },
     ...(promoEnabled ? [{ href: '/admin/promo', label: 'Промо код', icon: Ticket }] : []),
