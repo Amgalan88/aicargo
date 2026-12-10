@@ -14,6 +14,7 @@ import CargoSwitcher, { type SwitchCargo } from './CargoSwitcher'
 import { AI_SUPPORT_ENABLED } from '@/lib/ai-feature-flag'
 import { ADMIN_TUTORIALS, withVideo } from '@/lib/tutorials'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
+import { EMC_SLUG } from '@/lib/emc-slug'
 
 type NavLink = { href: string; label: string; short?: string; icon: LucideIcon; count?: number; tuck?: boolean }
 
@@ -29,6 +30,8 @@ function paidInfo(paidUntil?: string | null) {
 }
 
 function isActive(pathname: string, href: string) {
+  // /admin/emc нь /admin/emc/trucks-ийн угтвар — EMC-ийн «Ачаа» зөвхөн өөрийн хуудсанд идэвхтэй
+  if (href === '/admin/emc') return pathname === href
   return pathname === href || pathname.startsWith(href + '/')
 }
 
@@ -162,6 +165,16 @@ export default function AdminNav({
     { href: '/admin/settings', label: 'Тохиргоо', icon: Settings },
     ...(!isStaffAdmin ? [{ href: '/admin/audit-log', label: 'Аудит лог', icon: ScrollText }] : []),
   ]
+  // emc.aicargo.mn — том багц ачааны тусдаа урсгал (трак кодгүй). Бусад каргод нөлөөлөхгүй
+  if (cargoSlug === EMC_SLUG) {
+    flow.splice(0, flow.length,
+      { href: "/admin/emc", label: "Ачаа", short: "Ачаа", icon: PackageOpen },
+      { href: "/admin/emc/trucks", label: "Машин", short: "Машин", icon: Truck },
+      { href: "/admin/emc/customers", label: "Харилцагчид", short: "Харилцагч", icon: Users },
+    )
+    primaryExtra.splice(0, primaryExtra.length)
+    more.splice(0, more.length, ...more.filter(l => l.href === "/admin/settings" || l.href === "/admin/audit-log"))
+  }
   const activeMore = more.find(l => isActive(pathname, l.href))
   const activeExtra = primaryExtra.some(l => isActive(pathname, l.href))
 

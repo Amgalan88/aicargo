@@ -5,7 +5,7 @@ import NavLogo from '@/app/components/NavLogo'
 import PasswordInput from '@/app/components/PasswordInput'
 import { useRouter } from 'next/navigation'
 
-export default function LoginClient({ cargoName, logoUrl, adminNext }: { cargoName?: string; logoUrl?: string; adminNext?: string }) {
+export default function LoginClient({ cargoName, logoUrl, adminNext, emc }: { cargoName?: string; logoUrl?: string; adminNext?: string; emc?: boolean }) {
   const router = useRouter()
   const [form, setForm] = useState({ phone: '', password: '' })
   const [error, setError] = useState('')
@@ -72,7 +72,9 @@ export default function LoginClient({ cargoName, logoUrl, adminNext }: { cargoNa
         </form>
         <hr className="divider" />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', color: 'var(--muted)' }}>
-          <Link href="/register" className="link-tap" style={{ color: 'var(--accent)', marginLeft: -8 }}>Бүртгүүлэх</Link>
+          {emc
+            ? <Link href="/forgot-password?first=1" className="link-tap" style={{ color: 'var(--accent)', marginLeft: -8 }}>Анх удаа нэвтэрч байна уу?</Link>
+            : <Link href="/register" className="link-tap" style={{ color: 'var(--accent)', marginLeft: -8 }}>Бүртгүүлэх</Link>}
           <Link href="/forgot-password" className="link-tap" style={{ color: 'var(--muted)', marginRight: -8 }}>Нууц үг мартсан?</Link>
         </div>
       </div>

@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 // Хэрэглэгч өөрөө сонгоно: утсаар (144773 руу SMS, үндсэн) эсвэл бүртгэлтэй и-мэйл рүү код
-export default function ForgotPasswordClient({ cargoName, logoUrl }: { cargoName?: string; logoUrl?: string }) {
+export default function ForgotPasswordClient({ cargoName, logoUrl, first }: { cargoName?: string; logoUrl?: string; first?: boolean }) {
   const router = useRouter()
   const [method, setMethod] = useState<'phone' | 'email'>('phone')
   const [email, setEmail] = useState('')
@@ -50,7 +50,7 @@ export default function ForgotPasswordClient({ cargoName, logoUrl }: { cargoName
     const d = await res?.json().catch(() => ({}))
     setLoading(false)
     if (!res || !res.ok) { setError(d?.error || 'Холболтын алдаа гарлаа. Дахин оролдоно уу'); return }
-    toast.success('Нууц үг солигдлоо. Шинэ нууц үгээрээ нэвтэрнэ үү')
+    toast.success(first ? 'Нууц үг үүслээ. Одоо нэвтэрнэ үү' : 'Нууц үг солигдлоо. Шинэ нууц үгээрээ нэвтэрнэ үү')
     router.push('/login')
   }
 
@@ -62,7 +62,7 @@ export default function ForgotPasswordClient({ cargoName, logoUrl }: { cargoName
         <Link href="/"><NavLogo name={cargoName} logoUrl={logoUrl} /></Link>
       </nav>
       <div className="page" style={{ maxWidth: 420 }}>
-        <h1 className="section-title">Нууц үг сэргээх</h1>
+        <h1 className="section-title">{first ? 'Анх удаа нэвтрэх · нууц үг үүсгэх' : 'Нууц үг сэргээх'}</h1>
         <div className="seg" role="tablist" style={{ marginBottom: '1.2rem' }}>
           <button type="button" role="tab" aria-selected={method === 'phone'} className={method === 'phone' ? 'on' : ''} onClick={() => pick('phone')}>📱 Утсаар</button>
           <button type="button" role="tab" aria-selected={method === 'email'} className={method === 'email' ? 'on' : ''} onClick={() => pick('email')}>✉️ И-мэйлээр</button>
