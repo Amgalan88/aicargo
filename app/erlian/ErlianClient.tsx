@@ -6,6 +6,7 @@ import { Camera, Search } from 'lucide-react'
 import { compressImage, type AttachedImage } from '@/app/admin/assistant/media'
 import AssistantCamera from '@/app/admin/assistant/AssistantCamera'
 import UbHandover from './UbHandover'
+import { confirmAsync } from '@/app/components/ConfirmDialog'
 import type { PhotoItem } from '@/lib/cargo-lookup'
 
 const STATUS: Record<string, string> = {
@@ -38,7 +39,7 @@ export default function ErlianClient() {
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   // TT санд хадгалсан сүүлийн ачаа
-  const [list, setList] = useState<{ id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string }[] | null>(null)
+  const [list, setList] = useState<{ id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; foundAt: string | null; handedAt: string | null }[] | null>(null)
 
   function checkLogin() {
     fetch('/api/erlian/login').then(r => r.json())
@@ -50,8 +51,29 @@ export default function ErlianClient() {
     checkLogin()
   }, [])
 
-  const loadList = () => fetch('/api/erlian/parcel').then(r => (r.ok ? r.json() : { parcels: [] })).then(j => setList(j.parcels ?? [])).catch(() => {})
-  useEffect(() => { if (authed && role === 'erlian') void loadList() }, [authed, role])
+  const [listQ, setListQ] = useState('')
+  const listTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const loadList = (query = listQ) => fetch(`/api/erlian/parcel?q=${encodeURIComponent(query.trim())}`).then(r => (r.ok ? r.json() : { parcels: [] })).then(j => setList(j.parcels ?? [])).catch(() => {})
+  useEffect(() => { if (authed && role === 'erlian') void loadList('') }, [authed, role]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Тоо бичих зуур хайна
+  function onListQ(v: string) {
+    setListQ(v)
+    if (listTimer.current) clearTimeout(listTimer.current)
+    listTimer.current = setTimeout(() => void loadList(v), 300)
+  }
+
+  // 找到人了 — эзэн олдсон: эзэнгүйн жагсаалтаас хасагдана (аудит логт бичигдэнэ)
+  async function markFound(p: { id: number; trackCode: string }) {
+    if (!await confirmAsync(`${p.trackCode}\n找到人了？· Эзэн нь олдсон уу?`)) return
+    setBusy(true); setError('')
+    try {
+      const r = await fetch('/api/erlian/found', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) })
+      const j = await r.json().catch(() => ({}))
+      if (r.ok) void loadList()
+      else setError(j.error || 'Алдаа / 错误')
+    } catch { setError('Холболтын алдаа / 网络错误') } finally { setBusy(false) }
+  }
 
   async function login(e: React.FormEvent) {
     e.preventDefault()
@@ -202,15 +224,20 @@ export default function ErlianClient() {
       )}
 
       <h2 style={{ fontSize: '1.05rem', margin: '2rem 0 0.6rem' }}>TT санд хадгалсан · 已存入TT库 ({list?.length ?? 0})</h2>
-      {list === null ? <p className="empty">…</p> : !list.length ? <p className="empty">Одоогоор алга · 暂无</p> : (
+      <input className="input" inputMode="text" placeholder="Трак код · 单号 (бичих зуур хайна · 输入即搜索)" value={listQ}
+        onChange={e => onListQ(e.target.value)} style={{ marginBottom: '0.6rem' }} />
+      {list === null ? <p className="empty">…</p> : !list.length ? <p className="empty">Олдсонгүй · 未找到</p> : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.6rem' }}>
           {list.map(p => (
-            <a key={p.id} href={p.imageUrl} target="_blank" rel="noreferrer" className="card" style={{ padding: '0.45rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', textDecoration: 'none', color: 'inherit' }}>
+            <div key={p.id} className="card" style={{ padding: '0.45rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', opacity: p.foundAt || p.handedAt ? 0.6 : 1 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.imageUrl} alt={p.trackCode} loading="lazy" style={{ width: '100%', height: 110, objectFit: 'cover', borderRadius: 6 }} />
+              <a href={p.imageUrl} target="_blank" rel="noreferrer"><img src={p.imageUrl} alt={p.trackCode} loading="lazy" style={{ width: '100%', height: 110, objectFit: 'cover', borderRadius: 6 }} /></a>
               <b style={{ fontFamily: 'monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}>{p.trackCode}</b>
               <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{new Date(p.createdAt).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}{p.source ? ` · ${p.source}` : ''} · ₮{p.priceMnt.toLocaleString('en-US')}</span>
-            </a>
+              {p.foundAt ? <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--green)' }}>✓ 已找到人 · Эзэн олдсон</span>
+                : p.handedAt ? <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--green)' }}>✓ УБ-д олгосон</span>
+                : <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => void markFound(p)} style={{ fontSize: '0.78rem' }}>找到人了 · Эзэн олдсон</button>}
+            </div>
           ))}
         </div>
       )}

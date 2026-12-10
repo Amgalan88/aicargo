@@ -18,7 +18,8 @@ export async function GET(req: NextRequest) {
   const [cfg, parcels] = await Promise.all([
     erlianConfig(),
     prisma.erlianParcel.findMany({
-      where: q ? { trackCode: { contains: q } } : {},
+      // Эзэн нь Эрээнд олдсон ачаа эзэнгүй биш — харуулахгүй
+      where: { foundAt: null, ...(q ? { trackCode: { contains: q } } : {}) },
       orderBy: { createdAt: 'desc' }, take: 200,
       select: { id: true, trackCode: true, phone: true, imageUrl: true, priceMnt: true, source: true, createdAt: true, handedAt: true, handedPhone: true },
     }),

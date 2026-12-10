@@ -979,6 +979,8 @@ model ErlianConfig {
   // УБ-ын ажилтан: өөр кодоор нэвтэрч TT сангийн ачааг утсаар олгоно
   ubName    String   @default("")
   ubCode    String   @default("")
+  // Бүртгэлгүй каргонууд aicargo.mn/nameless-ээр зөвхөн харах код
+  viewCode  String   @default("")
   updatedAt DateTime @default(now()) @updatedAt
 }
 
@@ -994,6 +996,22 @@ model ErlianParcel {
   handedAt    DateTime?
   handedPhone String?
   handedBy    String?
+  // Эрээнд эзэн нь олдсон (找到人了) — эзэнгүйн жагсаалтаас хасагдана
+  foundAt     DateTime?
+  foundBy     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Эрээн / УБ / харагчийн үйлдлийн аудит лог (хадгалсан, эзэн олдсон, олгосон, устгасан)
+model ErlianLog {
+  id        Int      @id @default(autoincrement())
+  actor     String // "Эрээн 9-24", "Эрээн 5-24", "УБ · Бат", "Super admin"
+  action    String // save | found | handover | delete
+  trackCode String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([trackCode])
 }

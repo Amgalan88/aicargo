@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 
-type Parcel = { id: number; trackCode: string; phone: string | null; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null }
+type Parcel = { id: number; trackCode: string; phone: string | null; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null; foundAt: string | null; foundBy: string | null }
+type Log = { id: number; actor: string; action: string; trackCode: string; detail: string | null; createdAt: string }
+const ACTION: Record<string, string> = { save: 'TT санд хадгалсан', found: 'Эзэн олдсон', handover: 'УБ-д олгосон', delete: 'Устгасан' }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export default function ErlianAdmin() {
@@ -14,18 +16,20 @@ export default function ErlianAdmin() {
   const [ttPhone, setTtPhone] = useState('')
   const [ubName, setUbName] = useState('')
   const [ubCode, setUbCode] = useState('')
+  const [viewCode, setViewCode] = useState('')
+  const [logs, setLogs] = useState<Log[]>([])
   const [parcels, setParcels] = useState<Parcel[] | null>(null)
   const [saving, setSaving] = useState(false)
 
   const load = () => fetch('/api/super/erlian').then(r => r.json()).then(d => {
-    setCode(d.code ?? ''); setCode2(d.code2 ?? ''); setTtName(d.ttName ?? ''); setTtPhone(d.ttPhone ?? ''); setUbName(d.ubName ?? ''); setUbCode(d.ubCode ?? ''); setParcels(d.parcels ?? [])
+    setCode(d.code ?? ''); setCode2(d.code2 ?? ''); setTtName(d.ttName ?? ''); setTtPhone(d.ttPhone ?? ''); setUbName(d.ubName ?? ''); setUbCode(d.ubCode ?? ''); setViewCode(d.viewCode ?? ''); setLogs(d.logs ?? []); setParcels(d.parcels ?? [])
   }).catch(() => {})
   useEffect(() => { void load() }, [])
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
-    const r = await fetch('/api/super/erlian', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, code2, ttName, ttPhone, ubName, ubCode }) })
+    const r = await fetch('/api/super/erlian', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, code2, ttName, ttPhone, ubName, ubCode, viewCode }) })
     const j = await r.json().catch(() => ({}))
     setSaving(false)
     if (r.ok) toast.success('Хадгаллаа'); else toast.error(j.error || 'Алдаа')
@@ -55,6 +59,9 @@ export default function ErlianAdmin() {
         <b>УБ-ын ажилтан (TT ачаа олгоно)</b>
         <label>Ажилтны нэр<input className="input" value={ubName} onChange={e => setUbName(e.target.value)} placeholder="Бат" /></label>
         <label>УБ-ын нэвтрэх код (хоосон бол хаалттай)<input className="input" value={ubCode} onChange={e => setUbCode(e.target.value)} /></label>
+        <hr style={{ border: 0, borderTop: "1px solid var(--border)", margin: "0.3rem 0" }} />
+        <b>Бүртгэлгүй каргонууд (зөвхөн харна)</b>
+        <label>aicargo.mn/nameless харах код (хоосон бол хаалттай)<input className="input" value={viewCode} onChange={e => setViewCode(e.target.value)} /></label>
         <button className="btn" disabled={saving}>{saving ? '…' : 'Хадгалах'}</button>
       </form>
 
@@ -69,8 +76,24 @@ export default function ErlianAdmin() {
               {p.source && <span style={{ fontSize: '0.8rem' }}>Эх сурвалж: <b>{p.source}</b></span>}
               <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{when(p.createdAt)}{p.phone ? ` · ${p.phone}` : ''}</span>
               <span style={{ fontWeight: 700, color: 'var(--accent)' }}>₮{p.priceMnt.toLocaleString('en-US')}</span>
+              {p.foundAt && <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--green)' }}>✓ Эзэн олдсон {when(p.foundAt)}{p.foundBy ? ` · ${p.foundBy}` : ''}</span>}
               {p.handedAt && <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--green)' }}>✓ Олгосон {when(p.handedAt)} · {p.handedPhone}{p.handedBy ? ` · ${p.handedBy}` : ''}</span>}
               <button type="button" className="btn-ghost btn-sm" onClick={() => void remove(p)}>Устгах</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h2 style={{ fontSize: '1.1rem', margin: '1.75rem 0 0.6rem' }}>Аудит лог ({logs.length})</h2>
+      {!logs.length ? <p className="empty">Одоогоор алга.</p> : (
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          {logs.map(l => (
+            <div key={l.id} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'baseline', padding: '0.55rem 1rem', borderBottom: '1px solid var(--border)', fontSize: '0.86rem' }}>
+              <span style={{ color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>{when(l.createdAt)}</span>
+              <b>{l.actor}</b>
+              <span>{ACTION[l.action] ?? l.action}</span>
+              <span style={{ fontFamily: 'monospace' }}>{l.trackCode}</span>
+              {l.detail && <span style={{ color: 'var(--muted)' }}>{l.detail}</span>}
             </div>
           ))}
         </div>

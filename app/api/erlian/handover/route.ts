@@ -1,7 +1,7 @@
 // УБ-ын ажилтан: TT сангийн ачааг хэрэглэгчийн утсаар олгоно. POST { id, phone }
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { erlianRole, erlianConfig } from '@/lib/erlian'
+import { erlianRole, erlianConfig, erlianLog } from '@/lib/erlian'
 import { parsePhone } from '@/lib/phone'
 
 export async function POST(req: NextRequest) {
@@ -14,9 +14,11 @@ export async function POST(req: NextRequest) {
   const cfg = await erlianConfig()
   // Зөвхөн олгоогүй ачааг — хоёр ажилтан зэрэг дарахад давхар олгохгүй
   const r = await prisma.erlianParcel.updateMany({
-    where: { id, handedAt: null },
+    where: { id, handedAt: null, foundAt: null },
     data: { handedAt: new Date(), handedPhone: phone, handedBy: cfg.ubName || 'УБ' },
   })
   if (!r.count) return NextResponse.json({ error: 'Энэ ачаа аль хэдийн олгогдсон байна' }, { status: 409 })
+  const p = await prisma.erlianParcel.findUnique({ where: { id }, select: { trackCode: true, priceMnt: true } })
+  if (p) await erlianLog(cfg.ubName ? `УБ · ${cfg.ubName}` : 'УБ', 'handover', p.trackCode, `${phone} · ₮${p.priceMnt.toLocaleString('en-US')}`)
   return NextResponse.json({ ok: true })
 }

@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { v2 as cloudinary } from 'cloudinary'
 import { prisma } from '@/lib/prisma'
-import { erlianAuth, erlianRole } from '@/lib/erlian'
+import { erlianAuth, erlianRole, erlianActor, erlianLog } from '@/lib/erlian'
 import { validImage } from '@/lib/label-read'
 import { parseTrackCode } from '@/lib/track-code'
 import { parsePhone } from '@/lib/phone'
@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
     create: { trackCode, phone, imageUrl: up.secure_url, priceMnt, source: auth.source },
     update: { phone, imageUrl: up.secure_url, priceMnt, source: auth.source },
   })
+  await erlianLog(await erlianActor(auth), 'save', trackCode, `₮${priceMnt.toLocaleString('en-US')}${phone ? ` · ${phone}` : ''}`)
   return NextResponse.json({ ok: true, id: row.id })
 }
 
@@ -56,10 +57,10 @@ export async function GET(req: NextRequest) {
   const parcels = await prisma.erlianParcel.findMany({
     where: {
       ...(q ? { trackCode: { contains: q } } : {}),
-      ...(state === 'open' ? { handedAt: null } : state === 'handed' ? { handedAt: { not: null } } : {}),
+      ...(state === 'open' ? { handedAt: null, foundAt: null } : state === 'handed' ? { handedAt: { not: null } } : {}),
     },
     orderBy: state === 'handed' ? { handedAt: 'desc' } : { createdAt: 'desc' }, take: 100,
-    select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, source: true, createdAt: true, handedAt: true, handedPhone: true, handedBy: true },
+    select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, source: true, createdAt: true, handedAt: true, handedPhone: true, handedBy: true, foundAt: true, foundBy: true },
   })
   return NextResponse.json({ parcels })
 }
