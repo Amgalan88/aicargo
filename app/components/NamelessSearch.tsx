@@ -10,8 +10,6 @@ interface Result {
   status: string
   adminPrice: string | number | null
   updatedAt: string
-  // Эрээнд аль ч каргод олдоогүй тул TT карго руу илгээсэн ачаа
-  tt?: { name: string; phone: string; imageUrl: string; source?: string | null }
 }
 
 export default function NamelessSearch({ open, onClose, t }: { open: boolean; onClose: () => void; t: UserDict }) {
@@ -96,22 +94,7 @@ export default function NamelessSearch({ open, onClose, t }: { open: boolean; on
             </p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-              {results.map((r, i) => { const masked = r.trackCode.includes('•'); if (r.tt) return (
-                <div key={r.id} style={{
-                  padding: '0.6rem 0.7rem', background: 'var(--bg)', border: '1px solid var(--accent)', borderRadius: '8px',
-                  fontSize: '0.79rem', display: 'flex', flexDirection: 'column', gap: '0.3rem',
-                }}>
-                  <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{r.trackCode}</span>
-                  <span>Энэ ачаа Эрээнээс{r.tt.source ? ` (${r.tt.source} агуулах)` : ''} <b>{r.tt.name}</b> руу илгээгдсэн.</span>
-                  {r.tt.phone && <a href={`tel:${r.tt.phone}`} style={{ fontWeight: 700, color: 'var(--accent)' }}>☎ {r.tt.phone}</a>}
-                  <span style={{ color: 'var(--muted)' }}>
-                    {new Date(r.updatedAt).toLocaleDateString('mn-MN', { year: 'numeric', month: '2-digit', day: '2-digit' })}
-                    {r.adminPrice != null && <> · <b style={{ color: 'var(--accent)' }}>₮{Number(r.adminPrice).toLocaleString()}</b></>}
-                  </span>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <a href={r.tt.imageUrl} target="_blank" rel="noreferrer"><img src={r.tt.imageUrl} alt="Шошгоны зураг" style={{ width: '100%', maxHeight: 180, objectFit: 'cover', borderRadius: 6 }} /></a>
-                </div>
-              ); return (
+              {results.map((r, i) => { const masked = r.trackCode.includes('•'); return (
                 <div key={r.id} style={{
                   padding: '0.5rem 0.7rem', background: 'var(--bg)',
                   border: '1px solid var(--border)', borderRadius: '8px',

@@ -3,7 +3,6 @@ import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized } from '@/lib/auth'
 import { parseTrackCode } from '@/lib/track-code'
 import { maskTrackCode } from '@/lib/mask-track-code'
-import { erlianConfig } from '@/lib/erlian'
 
 // Эзэн (утас/хэрэглэгч) тодорхойгүйгээр УБ-д ирсэн ачааг жагсаана/трак кодоор
 // хайна — хэрэглэгч өөрийн ачааг эзэнгүй жагсаалтаас олоод компанидаа
@@ -38,20 +37,7 @@ export async function GET(req: NextRequest) {
   if (!q) return NextResponse.json(shipments.map(s => ({ ...s, trackCode: maskTrackCode(s.trackCode) })))
 
   // Бүтэн кодоор хайсан бол хэрэглэгч кодыг аль хэдийн мэдэж байна.
-  // Группт (Эрээний агуулах) багтдаг каргоны хэрэглэгчид Эрээнд аль ч каргод олдоогүй, TT каргоны санд
-  // хадгалсан ачааг ч харна — хэн рүү илгээсэн, утас, огноо, үнэ
-  if (!shipments.length) {
-    const cargo = await prisma.cargo.findUnique({ where: { id: user.cargoId }, select: { groupId: true } })
-    if (cargo?.groupId) {
-      const p = await prisma.erlianParcel.findFirst({ where: { trackCode: q, handedAt: null, foundAt: null } })
-      if (p) {
-        const cfg = await erlianConfig()
-        return NextResponse.json([{
-          id: -p.id, trackCode: p.trackCode, description: null, status: 'TT', adminPrice: p.priceMnt, updatedAt: p.createdAt,
-          tt: { name: cfg.ttName, phone: cfg.ttPhone, imageUrl: p.imageUrl, source: p.source },
-        }])
-      }
-    }
-  }
+  // Эрээний TT сангийн ачааг энгийн хэрэглэгчид харуулахгүй — зөвхөн админ, ажилтан админ
+  // («Эрээн нэр дугааргүй», 2026-12-10 эзэмшигчийн шийдвэр)
   return NextResponse.json(shipments)
 }
