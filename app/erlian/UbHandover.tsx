@@ -3,17 +3,22 @@
 import { useEffect, useState } from 'react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import LogoutButton from './LogoutButton'
+import ErlianStatsCards from './ErlianStatsCards'
+import type { ErlianStats } from '@/lib/erlian'
 
-type Parcel = { id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null }
+type Parcel = { id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null; foundAt: string | null; foundBy: string | null }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export default function UbHandover({ ubName }: { ubName: string | null }) {
-  const [tab, setTab] = useState<'open' | 'handed'>('open')
+  const [tab, setTab] = useState<'open' | 'handed' | 'found'>('open')
   const [q, setQ] = useState('')
   const [list, setList] = useState<Parcel[] | null>(null)
   const [phones, setPhones] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [stats, setStats] = useState<ErlianStats | null>(null)
+  const loadStats = () => fetch('/api/erlian/stats').then(r => (r.ok ? r.json() : null)).then(setStats).catch(() => {})
+  useEffect(() => { void loadStats() }, [])
 
   const load = (state = tab, query = q) => {
     setList(null)
@@ -31,7 +36,7 @@ export default function UbHandover({ ubName }: { ubName: string | null }) {
     try {
       const r = await fetch('/api/erlian/handover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id, phone }) })
       const j = await r.json().catch(() => ({}))
-      if (r.ok) { setMsg(`✓ ${p.trackCode} → ${phone} олгогдлоо`); setList(l => l?.filter(x => x.id !== p.id) ?? null) }
+      if (r.ok) { setMsg(`✓ ${p.trackCode} → ${phone} олгогдлоо`); setList(l => l?.filter(x => x.id !== p.id) ?? null); void loadStats() }
       else setMsg(j.error || 'Алдаа')
     } catch { setMsg('Холболтын алдаа') } finally { setBusy(false) }
   }
@@ -43,11 +48,12 @@ export default function UbHandover({ ubName }: { ubName: string | null }) {
         <LogoutButton api="/api/erlian/login" label="Гарах" ask="Гарах уу?" />
       </div>
       {ubName && <p style={{ color: 'var(--muted)', marginTop: '-0.5rem' }}>Ажилтан: <b>{ubName}</b></p>}
+      {stats && <div style={{ marginTop: '0.75rem' }}><ErlianStatsCards s={stats} /></div>}
 
       <div style={{ display: 'flex', gap: '0.5rem', margin: '0.75rem 0' }}>
-        {(['open', 'handed'] as const).map(t => (
+        {(['open', 'handed', 'found'] as const).map(t => (
           <button key={t} type="button" className={tab === t ? 'btn' : 'btn-ghost'} onClick={() => setTab(t)} style={{ flex: 1 }}>
-            {t === 'open' ? 'Олгох' : 'Олгосон'}
+            {t === 'open' ? 'Олгох' : t === 'handed' ? 'Олгосон' : 'Эзэн олдсон'}
           </button>
         ))}
       </div>
@@ -66,7 +72,9 @@ export default function UbHandover({ ubName }: { ubName: string | null }) {
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                 <b style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{p.trackCode}</b>
                 <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{when(p.createdAt)}{p.source ? ` · ${p.source}` : ''} · <b style={{ color: 'var(--accent)' }}>₮{p.priceMnt.toLocaleString('en-US')}</b></span>
-                {p.handedAt ? (
+                {p.foundAt && !p.handedAt ? (
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--green)' }}>✓ Эрээнд эзэн олдсон · {when(p.foundAt)}{p.foundBy ? ` · ${p.foundBy}` : ''}</span>
+                ) : p.handedAt ? (
                   <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--green)' }}>✓ {p.handedPhone} · {when(p.handedAt)}{p.handedBy ? ` · ${p.handedBy}` : ''}</span>
                 ) : (
                   <div style={{ display: 'flex', gap: '0.4rem' }}>

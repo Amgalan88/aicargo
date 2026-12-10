@@ -79,3 +79,20 @@ export async function viewAuthed(req: NextRequest): Promise<boolean> {
 export function viewCodeMatches(cfg: { viewCode: string }, code: string): boolean {
   return !!cfg.viewCode && same(code, cfg.viewCode)
 }
+
+export type ErlianBucket = { count: number; sum: number }
+export type ErlianStats = { total: ErlianBucket; handed: ErlianBucket; open: ErlianBucket; found: ErlianBucket; bySource: Record<string, ErlianBucket> }
+
+/** TT сангийн нийт дүн: нийт / УБ-д олгосон / олгоогүй (хүлээгдэж буй) / Эрээнд эзэн олдсон, эх сурвалжаар */
+export async function erlianStats(): Promise<ErlianStats> {
+  const rows = await prisma.erlianParcel.findMany({ select: { priceMnt: true, source: true, handedAt: true, foundAt: true } })
+  const b = (): ErlianBucket => ({ count: 0, sum: 0 })
+  const s: ErlianStats = { total: b(), handed: b(), open: b(), found: b(), bySource: {} }
+  const add = (x: ErlianBucket, v: number) => { x.count++; x.sum += v }
+  for (const r of rows) {
+    add(s.total, r.priceMnt)
+    add(r.handedAt ? s.handed : r.foundAt ? s.found : s.open, r.priceMnt)
+    add(s.bySource[r.source ?? '—'] ??= b(), r.priceMnt)
+  }
+  return s
+}

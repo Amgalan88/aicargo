@@ -57,9 +57,9 @@ export async function GET(req: NextRequest) {
   const parcels = await prisma.erlianParcel.findMany({
     where: {
       ...(q ? { trackCode: { contains: q } } : {}),
-      ...(state === 'open' ? { handedAt: null, foundAt: null } : state === 'handed' ? { handedAt: { not: null } } : {}),
+      ...(state === 'open' ? { handedAt: null, foundAt: null } : state === 'handed' ? { handedAt: { not: null } } : state === 'found' ? { handedAt: null, foundAt: { not: null } } : {}),
     },
-    orderBy: state === 'handed' ? { handedAt: 'desc' } : { createdAt: 'desc' }, take: 100,
+    orderBy: state === 'handed' ? { handedAt: 'desc' } : state === 'found' ? { foundAt: 'desc' } : { createdAt: 'desc' }, take: 100,
     select: { id: true, trackCode: true, imageUrl: true, priceMnt: true, source: true, createdAt: true, handedAt: true, handedPhone: true, handedBy: true, foundAt: true, foundBy: true },
   })
   return NextResponse.json({ parcels })

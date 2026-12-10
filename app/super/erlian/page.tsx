@@ -3,10 +3,16 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
+import ErlianStatsCards from '@/app/erlian/ErlianStatsCards'
+import type { ErlianStats } from '@/lib/erlian'
 
 type Parcel = { id: number; trackCode: string; phone: string | null; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null; foundAt: string | null; foundBy: string | null }
 type Log = { id: number; actor: string; action: string; trackCode: string; detail: string | null; createdAt: string }
-const ACTION: Record<string, string> = { save: 'TT санд хадгалсан', found: 'Эзэн олдсон', handover: 'УБ-д олгосон', delete: 'Устгасан' }
+type Filter = 'all' | 'open' | 'handed' | 'found'
+const FILTERS: [Filter, string][] = [['all', 'Бүгд'], ['open', 'Олгоогүй'], ['handed', 'УБ-д олгосон'], ['found', 'Эрээнд эзэн олдсон']]
+const matches = (p: { handedAt: string | null; foundAt: string | null }, f: Filter) =>
+  f === 'all' || (f === 'handed' ? !!p.handedAt : f === 'found' ? !p.handedAt && !!p.foundAt : !p.handedAt && !p.foundAt)
+const ACTION: Record<string, string> ={ save: 'TT санд хадгалсан', found: 'Эзэн олдсон', handover: 'УБ-д олгосон', delete: 'Устгасан' }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export default function ErlianAdmin() {
@@ -18,11 +24,13 @@ export default function ErlianAdmin() {
   const [ubCode, setUbCode] = useState('')
   const [viewCode, setViewCode] = useState('')
   const [logs, setLogs] = useState<Log[]>([])
+  const [stats, setStats] = useState<ErlianStats | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
   const [parcels, setParcels] = useState<Parcel[] | null>(null)
   const [saving, setSaving] = useState(false)
 
   const load = () => fetch('/api/super/erlian').then(r => r.json()).then(d => {
-    setCode(d.code ?? ''); setCode2(d.code2 ?? ''); setTtName(d.ttName ?? ''); setTtPhone(d.ttPhone ?? ''); setUbName(d.ubName ?? ''); setUbCode(d.ubCode ?? ''); setViewCode(d.viewCode ?? ''); setLogs(d.logs ?? []); setParcels(d.parcels ?? [])
+    setCode(d.code ?? ''); setCode2(d.code2 ?? ''); setTtName(d.ttName ?? ''); setTtPhone(d.ttPhone ?? ''); setUbName(d.ubName ?? ''); setUbCode(d.ubCode ?? ''); setViewCode(d.viewCode ?? ''); setLogs(d.logs ?? []); setStats(d.stats ?? null); setParcels(d.parcels ?? [])
   }).catch(() => {})
   useEffect(() => { void load() }, [])
 
@@ -41,9 +49,12 @@ export default function ErlianAdmin() {
     void load()
   }
 
+  const shown = (parcels ?? []).filter(p => matches(p, filter))
+
   return (
     <div>
       <h1 className="section-title">Эрээн · TT карго</h1>
+      {stats && <ErlianStatsCards s={stats} />}
       <p style={{ color: 'var(--muted)', marginBottom: '1rem' }}>
         Эрээний ажилтан <b>aicargo.mn/erlian</b> хаягаар Эрээний кодоор, УБ-ын ажилтан УБ-ын кодоор нэвтэрнэ. Код солибол өмнө нэвтэрсэн бүх төхөөрөмж гарна.
         Аль ч каргод олдоогүй ачаа TT санд хадгалагдаж, группт багтдаг каргоны хэрэглэгчид «Эзэнгүй ачаа»-аас бүтэн кодоор хайхад доорх нэр, утастай гарна.
@@ -66,9 +77,17 @@ export default function ErlianAdmin() {
       </form>
 
       <h2 style={{ fontSize: '1.1rem', marginBottom: '0.6rem' }}>TT санд хадгалсан ачаа ({parcels?.length ?? 0})</h2>
-      {parcels === null ? <p className="empty">Ачаалж байна…</p> : !parcels.length ? <p className="empty">Одоогоор алга.</p> : (
+      {/* Шүүлтүүр: бүгд / олгоогүй / УБ-д олгосон / Эрээнд эзэн олдсон */}
+      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+        {FILTERS.map(([k, label]) => (
+          <button key={k} type="button" className={filter === k ? 'btn btn-sm' : 'btn-ghost btn-sm'} onClick={() => setFilter(k)}>
+            {label} ({(parcels ?? []).filter(p => matches(p, k)).length})
+          </button>
+        ))}
+      </div>
+      {parcels === null ? <p className="empty">Ачаалж байна…</p> : !shown.length ? <p className="empty">Одоогоор алга.</p> : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.75rem' }}>
-          {parcels.map(p => (
+          {shown.map(p => (
             <div key={p.id} className="card" style={{ padding: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <a href={p.imageUrl} target="_blank" rel="noreferrer"><img src={p.imageUrl} alt="" style={{ width: '100%', height: 160, objectFit: 'cover', borderRadius: 6 }} /></a>

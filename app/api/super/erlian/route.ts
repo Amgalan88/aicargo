@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
-import { erlianConfig, erlianLog } from '@/lib/erlian'
+import { erlianConfig, erlianLog, erlianStats } from '@/lib/erlian'
 
 async function guard(req: NextRequest) {
   const user = await getVerifiedUserFromRequest(req)
@@ -13,12 +13,13 @@ async function guard(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const g = await guard(req); if (g) return g
-  const [cfg, parcels, logs] = await Promise.all([
+  const [cfg, parcels, logs, stats] = await Promise.all([
     erlianConfig(),
     prisma.erlianParcel.findMany({ orderBy: { createdAt: 'desc' }, take: 300 }),
     prisma.erlianLog.findMany({ orderBy: { createdAt: 'desc' }, take: 300 }),
+    erlianStats(),
   ])
-  return NextResponse.json({ code: cfg.code, code2: cfg.code2, ttName: cfg.ttName, ttPhone: cfg.ttPhone, ubName: cfg.ubName, ubCode: cfg.ubCode, viewCode: cfg.viewCode, parcels, logs })
+  return NextResponse.json({ code: cfg.code, code2: cfg.code2, ttName: cfg.ttName, ttPhone: cfg.ttPhone, ubName: cfg.ubName, ubCode: cfg.ubCode, viewCode: cfg.viewCode, parcels, logs, stats })
 }
 
 export async function PUT(req: NextRequest) {
