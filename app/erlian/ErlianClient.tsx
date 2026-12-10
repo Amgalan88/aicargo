@@ -53,8 +53,8 @@ export default function ErlianClient() {
   }, [])
 
   const [listQ, setListQ] = useState('')
-  // Таб: эзэнгүй (хүлээгдэж буй) / Эрээнд эзэн олдсон / УБ-д олгосон
-  const [listTab, setListTab] = useState<'open' | 'found' | 'handed'>('open')
+  // Таб: эзэнгүй (хүлээгдэж буй) / Эрээнд эзэн олдсон. УБ-ын олголт Эрээнд хэрэггүй
+  const [listTab, setListTab] = useState<'open' | 'found'>('open')
   const listTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const loadList = (query = listQ, tab = listTab) => fetch(`/api/erlian/parcel?state=${tab}&q=${encodeURIComponent(query.trim())}`).then(r => (r.ok ? r.json() : { parcels: [] })).then(j => setList(j.parcels ?? [])).catch(() => {})
   useEffect(() => { if (authed && role === 'erlian') void loadList() }, [authed, role, listTab]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -231,7 +231,7 @@ export default function ErlianClient() {
 
       <h2 style={{ fontSize: '1.05rem', margin: '2rem 0 0.6rem' }}>TT санд хадгалсан · 已存入TT库</h2>
       <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.6rem' }}>
-        {([['open', 'Эзэнгүй · 无主'], ['found', 'Эзэн олдсон · 已找到人'], ['handed', 'УБ-д олгосон · 已发放']] as const).map(([k, label]) => (
+        {([['open', 'Эзэнгүй · 无主'], ['found', 'Эзэн олдсон · 已找到人']] as const).map(([k, label]) => (
           <button key={k} type="button" className={listTab === k ? 'btn btn-sm' : 'btn-ghost btn-sm'} onClick={() => { setList(null); setListTab(k) }} style={{ flex: 1, fontSize: '0.8rem' }}>{label}</button>
         ))}
       </div>
