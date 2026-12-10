@@ -26,3 +26,10 @@ export async function POST(req: NextRequest) {
   res.cookies.set(ERLIAN_COOKIE, m.token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 365 })
   return res
 }
+
+// Гарах — cookie-г устгана
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true })
+  res.cookies.set(ERLIAN_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 })
+  return res
+}

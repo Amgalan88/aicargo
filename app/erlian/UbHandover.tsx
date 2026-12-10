@@ -2,6 +2,7 @@
 // УБ-ын ажилтан: TT сангийн ачааг хэрэглэгчийн утас оруулж олгоно
 import { useEffect, useState } from 'react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
+import LogoutButton from './LogoutButton'
 
 type Parcel = { id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string; handedAt: string | null; handedPhone: string | null; handedBy: string | null }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -37,7 +38,10 @@ export default function UbHandover({ ubName }: { ubName: string | null }) {
 
   return (
     <main className="container" style={{ maxWidth: 640, padding: '1.5rem 1rem 4rem' }}>
-      <h1 className="section-title">УБ · TT ачаа олгох</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+        <h1 className="section-title" style={{ margin: 0 }}>УБ · TT ачаа олгох</h1>
+        <LogoutButton api="/api/erlian/login" label="Гарах" ask="Гарах уу?" />
+      </div>
       {ubName && <p style={{ color: 'var(--muted)', marginTop: '-0.5rem' }}>Ажилтан: <b>{ubName}</b></p>}
 
       <div style={{ display: 'flex', gap: '0.5rem', margin: '0.75rem 0' }}>

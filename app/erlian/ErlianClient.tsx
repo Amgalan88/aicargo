@@ -6,6 +6,7 @@ import { Camera, Search } from 'lucide-react'
 import { compressImage, type AttachedImage } from '@/app/admin/assistant/media'
 import AssistantCamera from '@/app/admin/assistant/AssistantCamera'
 import UbHandover from './UbHandover'
+import LogoutButton from './LogoutButton'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import type { PhotoItem } from '@/lib/cargo-lookup'
 
@@ -154,7 +155,10 @@ export default function ErlianClient() {
   const noHit = res && !res.found && !res.tt.length
   return (
     <main className="container" style={{ maxWidth: 560, padding: '1.5rem 1rem 4rem' }}>
-      <h1 className="section-title">Erlian · 二连仓库{source ? ` · ${source}` : ""}</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+        <h1 className="section-title" style={{ margin: 0 }}>Erlian · 二连仓库{source ? ` · ${source}` : ""}</h1>
+        <LogoutButton api="/api/erlian/login" />
+      </div>
       <p style={{ color: 'var(--muted)', fontSize: '0.88rem', marginTop: '-0.5rem' }}>Шошгоны зураг эсвэл трак кодоор хайна · 拍标签或输入单号查询</p>
 
       <button type="button" className="btn" onClick={openCamera} disabled={busy}

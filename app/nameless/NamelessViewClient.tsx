@@ -1,6 +1,7 @@
 'use client'
 // Бүртгэлгүй каргонууд: Эрээний TT сангийн эзэнгүй ачааг зөвхөн харна (код super admin-аас)
 import { useEffect, useRef, useState } from 'react'
+import LogoutButton from '@/app/erlian/LogoutButton'
 
 type Parcel = { id: number; trackCode: string; imageUrl: string; priceMnt: number; source: string | null; createdAt: string }
 type Data = { ttName: string; ttPhone: string; parcels: Parcel[] }
@@ -49,7 +50,10 @@ export default function NamelessViewClient() {
 
   return (
     <main className="container" style={{ maxWidth: 1000, padding: '1.5rem 1rem 3rem' }}>
-      <h1 className="section-title">Эрээн нэр дугааргүй ачаа</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+        <h1 className="section-title" style={{ margin: 0 }}>Эрээн нэр дугааргүй ачаа</h1>
+        <LogoutButton api="/api/nameless-view" label="Гарах" ask="Гарах уу?" />
+      </div>
       <p style={{ color: 'var(--muted)', marginBottom: '1rem' }}>
         Эрээнд аль ч каргод олдоогүй тул <b>{data?.ttName || 'TT карго'}</b> руу илгээсэн ачаа{data?.ttPhone ? <> · утас <a href={`tel:${data.ttPhone}`} style={{ fontWeight: 700 }}>{data.ttPhone}</a></> : null}. Танай хэрэглэгчийн ачаа байвал TT каргоноос авна.
       </p>

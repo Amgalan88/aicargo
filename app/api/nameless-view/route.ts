@@ -38,3 +38,10 @@ export async function POST(req: NextRequest) {
   res.cookies.set(NAMELESS_COOKIE, viewToken(c), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 365 })
   return res
 }
+
+// Гарах
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true })
+  res.cookies.set(NAMELESS_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 })
+  return res
+}
