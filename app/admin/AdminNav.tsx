@@ -145,13 +145,14 @@ export default function AdminNav({
   // tuck: QPay цэстэй каргод дунд зэргийн дэлгэцэд «Бусад» дотор орно (цэс багтахгүй болдог)
   const primaryExtra: NavLink[] = [
     ...(dispatchEnabled && !batchEnabled ? [{ href: '/admin/dispatch', label: 'Тулгалт', icon: Truck, tuck: payEnabled }] : []),
-    { href: '/admin/users', label: 'Хэрэглэгчид', icon: Users },
+    // Группт (Эрээний агуулах) багтдаг каргод «Эрээн нэр дугааргүй» үндсэн мөрөнд, «Хэрэглэгчид» «Бусад» руу
+    hasGroup ? { href: '/admin/ereen-nameless', label: 'Эрээн нэр дугааргүй', icon: Images } : { href: '/admin/users', label: 'Хэрэглэгчид', icon: Users },
     ...(linkOrders ? [{ href: '/admin/link-orders', label: 'Линк захиалга', icon: ShoppingCart, count: counts?.linkNew }] : []),
     ...(payEnabled ? [{ href: '/admin/payments', label: 'QPay төлбөр', icon: QrCode, count: counts?.payTodo }] : []),
     { href: '/admin/notify', label: 'Мэдэгдэл', icon: Megaphone, tuck: payEnabled },
   ]
   const more: NavLink[] = [
-    ...(hasGroup ? [{ href: '/admin/group-search', label: 'Групп хайлт', icon: SearchCheck }, { href: '/admin/ereen-nameless', label: 'Эрээн нэр дугааргүй', icon: Images }] : []),
+    ...(hasGroup ? [{ href: '/admin/users', label: 'Хэрэглэгчид', icon: Users }, { href: '/admin/group-search', label: 'Групп хайлт', icon: SearchCheck }] : []),
     ...(AI_SUPPORT_ENABLED ? [{ href: '/admin/ai', label: 'AI туслах', icon: Sparkles }] : []),
     { href: '/admin/faq', label: 'FAQ', icon: CircleHelp },
     ...(promoEnabled ? [{ href: '/admin/promo', label: 'Промо код', icon: Ticket }] : []),
