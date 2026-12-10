@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
     description: 'Карго бараа хянах систем',
     id: '/',
     // Суулгасан апп шууд "Миний ачаа" нээгдэнэ (нэвтрээгүй бол нэвтрэх рүү шилжинэ)
-    start_url: slug ? '/orders' : '/',
+    start_url: slug === 'emc' ? '/emc' : slug ? '/orders' : '/',
     scope: '/',
     display: 'standalone',
     // Брэндтэй бол брэндбүүкийн өнгө (mgl: сүүн цагаан дэвсгэр, тэнгэр хөх)

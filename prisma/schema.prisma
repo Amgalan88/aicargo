@@ -1015,3 +1015,39 @@ model ErlianLog {
   @@index([createdAt])
   @@index([trackCode])
 }
+
+// emc.aicargo.mn — байгууллагуудын том, багц ачаа (трак кодгүй). Зөвхөн EMC каргод; бусдад хамаарахгүй.
+// Төлөв: RECEIVED (Эрээний агуулахад хүлээн авсан · ачигдахаар хүлээж байна) → LOADED (машинд ачигдсан) → ARRIVED (УБ-д буусан)
+model EmcParcel {
+  id          Int       @id @default(autoincrement())
+  cargoId     Int
+  seq         Int // #001, #002 … каргоор дараалсан
+  userId      Int // УБ-ын харилцагч (админ бүртгэсэн User)
+  description String?
+  photos      Json      @default("[]") // Cloudinary URL-ууд
+  weightKg    Decimal?  @db.Decimal(10, 2)
+  volumeM3    Decimal?  @db.Decimal(10, 3)
+  priceMnt    Int       @default(0)
+  status      String    @default("RECEIVED")
+  truckId     Int?
+  paidAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@unique([cargoId, seq])
+  @@index([cargoId, status])
+  @@index([userId])
+  @@index([truckId])
+}
+
+// Нэг машинд хамт ачигдсан ачаа
+model EmcTruck {
+  id        Int       @id @default(autoincrement())
+  cargoId   Int
+  name      String // улсын дугаар эсвэл нэр
+  status    String    @default("LOADED") // LOADED | ARRIVED
+  loadedAt  DateTime  @default(now())
+  arrivedAt DateTime?
+
+  @@index([cargoId, status])
+}

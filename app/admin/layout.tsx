@@ -7,6 +7,7 @@ import { anthropicConfigured } from '@/lib/anthropic'
 import { assistantLabsFor } from '@/lib/assistant-labs'
 import { cargoBylAccount } from '@/lib/byl'
 import { ownedCargos, type OwnedCargo } from '@/lib/multi-cargo'
+import { EMC_SLUG } from '@/lib/emc-slug'
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getAuthUser()
@@ -43,7 +44,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     assistantEnabled = ADMIN_ASSISTANT_ENABLED && user.role === 'ADMIN' && !!cargo?.assistantEnabled
 
     // Onboarding чеклист — зөвхөн сүүлийн 60 хоногт үүссэн каргод (хуучин каргод нэмэлт query байхгүй)
-    const isNew = cargo?.createdAt && Date.now() - new Date(cargo.createdAt).getTime() < 60 * 86_400_000
+    // emc.aicargo.mn-д энгийн каргоны чеклист (трак код, урилга) хамааралгүй
+    const isNew = cargo?.slug !== EMC_SLUG && cargo?.createdAt && Date.now() - new Date(cargo.createdAt).getTime() < 60 * 86_400_000
     if (isNew) {
       const [shipmentCount, userCount] = await Promise.all([
         prisma.shipment.count({ where: { cargoId: user.cargoId } }),

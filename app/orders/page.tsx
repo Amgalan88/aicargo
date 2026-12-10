@@ -1,5 +1,6 @@
 import { getAuthUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
+import { emcCargoId } from '@/lib/emc'
 import { prisma } from '@/lib/prisma'
 import OrdersClient from './OrdersClient'
 import { cargoAddresses } from '@/lib/ereen-address'
@@ -10,6 +11,8 @@ import type { CustomerLoyaltyView } from '@/lib/loyalty-core'
 export default async function OrdersPage() {
   const user = await getAuthUser()
   if (!user) redirect('/login')
+  // emc.aicargo.mn-ийн харилцагчид трак кодтой «Миний ачаа» биш, тусдаа хуудас
+  if (user.cargoId && user.cargoId === await emcCargoId()) redirect('/emc')
 
   // Хамааралгүй асуултуудыг зэрэг явуулна — DB рүү очих тойрог бүр хугацаа нэмдэг
   const [shipments, userRecord, suggestedQuestions] = await Promise.all([

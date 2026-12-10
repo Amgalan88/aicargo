@@ -1,3 +1,4 @@
+import { EMC_SLUG } from '@/lib/emc-slug'
 import { NextRequest, NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { Ratelimit } from '@upstash/ratelimit'
@@ -33,6 +34,10 @@ export async function POST(req: NextRequest) {
   const cargo = await prisma.cargo.findUnique({ where: { id: Number(cargoId) } })
   if (!cargo) {
     return NextResponse.json({ error: 'Карго олдсонгүй' }, { status: 400 })
+  }
+  // emc.aicargo.mn — харилцагчийг зөвхөн админ бүртгэнэ, өөрөө бүртгүүлэх/шилжих боломжгүй
+  if (cargo.slug === EMC_SLUG) {
+    return NextResponse.json({ error: 'Энэ каргод зөвхөн админ харилцагч бүртгэнэ' }, { status: 403 })
   }
 
   const user = await prisma.user.findUnique({ where: { phone } })

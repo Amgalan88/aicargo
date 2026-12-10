@@ -6,6 +6,7 @@ import { unstable_cache } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import LandingClient from './LandingClient'
 import MarketingLanding from './MarketingLanding'
+import { EMC_SLUG, emcCargoId } from '@/lib/emc'
 
 const landingFont = Manrope({
   subsets: ['cyrillic', 'latin'],
@@ -35,12 +36,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       // Батч горимт каргогийн админ УБ руу ачигдсан хуудсаар эхэлнэ
       let batchMode = false
       if (user.cargoId) {
-        const c = await (prisma.cargo as any).findUnique({ where: { id: user.cargoId }, select: { batchEnabled: true } })
+        const c = await (prisma.cargo as any).findUnique({ where: { id: user.cargoId }, select: { batchEnabled: true, slug: true } })
         batchMode = !!c?.batchEnabled
+        // emc.aicargo.mn — том багц ачааны тусдаа хуудас
+        if (c?.slug === EMC_SLUG) redirect('/admin/emc')
       }
       redirect(batchMode ? '/admin/batches' : '/admin/import')
     }
     if (user.role === 'EREEN') redirect('/batch')
+    if (user.cargoId && user.cargoId === await emcCargoId()) redirect('/emc')
     redirect('/orders')
   }
 
