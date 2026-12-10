@@ -173,7 +173,9 @@ export default function AdminNav({
       { href: "/admin/emc/customers", label: "Харилцагчид", short: "Харилцагч", icon: Users },
     )
     primaryExtra.splice(0, primaryExtra.length)
-    more.splice(0, more.length, ...more.filter(l => l.href === "/admin/settings" || l.href === "/admin/audit-log"))
+    // Тохиргоо: харилцагчийн footer (Facebook, WeChat QR, данс)
+    flow.push({ href: "/admin/emc/settings", label: "Тохиргоо", short: "Тохиргоо", icon: Settings })
+    more.splice(0, more.length, ...more.filter(l => l.href === "/admin/audit-log"))
   }
   const activeMore = more.find(l => isActive(pathname, l.href))
   const activeExtra = primaryExtra.some(l => isActive(pathname, l.href))

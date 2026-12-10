@@ -1051,3 +1051,11 @@ model EmcTruck {
 
   @@index([cargoId, status])
 }
+
+// emc.aicargo.mn харилцагчийн footer: Facebook, WeChat QR (данс нь Cargo-гийн bank* талбарт)
+model EmcSettings {
+  cargoId     Int      @id
+  facebookUrl String?
+  wechatQrUrl String?
+  updatedAt   DateTime @default(now()) @updatedAt
+}

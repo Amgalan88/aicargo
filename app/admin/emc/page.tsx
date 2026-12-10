@@ -3,31 +3,34 @@
 // Хүлээж буйг сонгож нэг машинд ачна. Трак кодгүй, #001 … дугаартай.
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Camera, Plus, Truck, Trash2, X } from 'lucide-react'
+import { Camera, Plus, Truck, Trash2, X, CheckCircle2, Pencil } from 'lucide-react'
 import { compressImage, type AttachedImage } from '@/app/admin/assistant/media'
 import AssistantCamera from '@/app/admin/assistant/AssistantCamera'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
+import { EmcCard, EmcDayList, EmcDayRow, StatusChips, ViewToggle, EMC_CSS, ORDER, type EmcParcelView } from '@/app/emc/ui'
 
 type Customer = { id: number; name: string; phone: string; active: boolean }
-type Parcel = {
-  id: number; no: string; status: string; description: string | null; photos: string[]; weightKg: string | null; volumeM3: string | null
-  priceMnt: number; paidAt: string | null; createdAt: string; customer: { name: string; phone: string } | null; truck: string | null
-}
-const TABS: [string, string][] = [['RECEIVED', 'Ачигдахаар хүлээж байна'], ['LOADED', 'Ачигдсан'], ['ARRIVED', 'УБ-д буусан']]
-const mnt = (n: number) => `₮${n.toLocaleString('en-US')}`
-const day = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+type Parcel = EmcParcelView & { customer: { name: string; phone: string } | null }
 
 export default function EmcParcels() {
-  const [tab, setTab] = useState('RECEIVED')
+  const [filter, setFilter] = useState('RECEIVED')
+  const [view, setView] = useState<'card' | 'day'>('card')
   const [parcels, setParcels] = useState<Parcel[] | null>(null)
   const [customers, setCustomers] = useState<Customer[]>([])
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [form, setForm] = useState(false)
   const [busy, setBusy] = useState('')
+  const [photo, setPhoto] = useState<string | null>(null)
 
-  const load = (t = tab) => { setParcels(null); return fetch(`/api/emc/admin/parcels?status=${t}`).then(r => r.json()).then(j => setParcels(j.parcels ?? [])).catch(() => setParcels([])) }
-  useEffect(() => { void load(tab); setPicked(new Set()) }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => fetch('/api/emc/admin/parcels').then(r => r.json()).then(j => setParcels(j.parcels ?? [])).catch(() => setParcels([]))
+  useEffect(() => { void load() }, [])
   useEffect(() => { fetch('/api/emc/admin/customers').then(r => r.json()).then(j => setCustomers(j.customers ?? [])).catch(() => {}) }, [])
+  useEffect(() => { try { const v = localStorage.getItem('emc-admin-view'); if (v === 'day' || v === 'card') setView(v) } catch {} }, [])
+  const pickView = (v: 'card' | 'day') => { setView(v); try { localStorage.setItem('emc-admin-view', v) } catch {} }
+
+  const all = parcels ?? []
+  const counts = Object.fromEntries(ORDER.map(s => [s, all.filter(p => p.status === s).length]))
+  const shown = filter === 'all' ? all : all.filter(p => p.status === filter)
 
   async function loadTruck() {
     const name = window.prompt(`${picked.size} ачааг ачих машины дугаар / нэр:`)?.trim()
@@ -54,60 +57,51 @@ export default function EmcParcels() {
     if (r.ok) void load(); else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
   }
 
+  const toggle = (id: number, on: boolean) => setPicked(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n })
+  const select = (p: Parcel) => p.status === 'RECEIVED'
+    ? <label className="emc-pick"><input type="checkbox" checked={picked.has(p.id)} onChange={e => toggle(p.id, e.target.checked)} /> Ачих</label>
+    : null
+  const actions = (p: Parcel) => (
+    <span className="emc-acts">
+      {p.paidAt ? <span className="emc-paid"><CheckCircle2 size={14} /> Төлсөн</span> : <span className="emc-unpaid">Төлөөгүй</span>}
+      <button type="button" className="btn-ghost btn-sm" onClick={() => void editPrice(p)} aria-label="Төлбөр засах" title="Төлбөр засах"><Pencil size={13} /></button>
+      {p.status === 'RECEIVED' && !p.paidAt && <button type="button" className="btn-ghost btn-sm" onClick={() => void remove(p)} aria-label="Устгах" title="Устгах"><Trash2 size={13} /></button>}
+    </span>
+  )
+
   return (
-    <main className="container" style={{ maxWidth: 1000, padding: '1.5rem 1rem 4rem' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+    <main className="container" style={{ maxWidth: 1120, padding: '1.25rem 1rem 4rem' }}>
+      <style>{EMC_CSS + ADMIN_CSS}</style>
+      <div className="emc-head">
         <h1 className="section-title" style={{ margin: 0 }}>Ачаа</h1>
-        <button type="button" className="btn" onClick={() => setForm(true)} disabled={!customers.length}><Plus size={16} /> Шинэ ачаа хүлээн авах</button>
+        <ViewToggle value={view} onChange={pickView} />
+        <button type="button" className="btn" onClick={() => setForm(true)} disabled={!customers.length}><Plus size={16} /> Хүлээн авах</button>
       </div>
       {!customers.length && <p style={{ color: 'var(--muted)' }}>Эхлээд «Харилцагчид» хэсэгт УБ-ын харилцагчаа бүртгэнэ үү.</p>}
 
-      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', margin: '1rem 0' }}>
-        {TABS.map(([k, label]) => <button key={k} type="button" className={tab === k ? 'btn btn-sm' : 'btn-ghost btn-sm'} onClick={() => setTab(k)}>{label}</button>)}
-      </div>
+      <StatusChips value={filter} onChange={v => { setFilter(v); setPicked(new Set()) }} counts={counts} total={all.length} />
 
-      {tab === 'RECEIVED' && picked.size > 0 && (
-        <div className="card" style={{ position: 'sticky', top: '0.5rem', zIndex: 5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '0.75rem' }}>
+      {picked.size > 0 && (
+        <div className="emc-loadbar">
           <b>{picked.size} ачаа сонгосон</b>
           <button type="button" className="btn" onClick={() => void loadTruck()}><Truck size={16} /> Нэг машинд ачих</button>
         </div>
       )}
 
-      {parcels === null ? <p className="empty">Ачаалж байна…</p> : !parcels.length ? <p className="empty">Ачаа алга</p> : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem' }}>
-          {parcels.map(p => (
-            <div key={p.id} className="card" style={{ padding: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', outline: picked.has(p.id) ? '2px solid var(--accent)' : undefined }}>
-              {p.photos[0] && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <a href={p.photos[0]} target="_blank" rel="noreferrer"><img src={p.photos[0]} alt={p.no} loading="lazy" style={{ width: '100%', height: 170, objectFit: 'cover', borderRadius: 6 }} /></a>
-              )}
-              {p.photos.length > 1 && <span style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>+{p.photos.length - 1} зураг</span>}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <b style={{ fontSize: '1.15rem' }}>{p.no}</b>
-                {tab === 'RECEIVED' && (
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.85rem' }}>
-                    <input type="checkbox" checked={picked.has(p.id)} onChange={e => setPicked(s => { const n = new Set(s); if (e.target.checked) n.add(p.id); else n.delete(p.id); return n })} /> Ачих
-                  </label>
-                )}
-              </div>
-              <span><b>{p.customer?.name}</b> · {p.customer?.phone}</span>
-              {p.description && <span style={{ fontSize: '0.88rem' }}>{p.description}</span>}
-              <span style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-                {p.weightKg ? `${Number(p.weightKg)} кг` : '— кг'} · {p.volumeM3 ? `${Number(p.volumeM3)} м³` : '— м³'} · {day(p.createdAt)}
-              </span>
-              {p.truck && <span style={{ fontSize: '0.85rem' }}>🚚 {p.truck}</span>}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                <button type="button" onClick={() => void editPrice(p)} style={{ all: 'unset', cursor: 'pointer', fontWeight: 800, color: 'var(--accent)' }} title="Төлбөр засах">{p.priceMnt ? mnt(p.priceMnt) : '₮ тавих'}</button>
-                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: p.paidAt ? 'var(--green)' : 'var(--muted)' }}>{p.paidAt ? '✓ Төлсөн' : 'Төлөөгүй'}</span>
-                {p.status === 'RECEIVED' && !p.paidAt && <button type="button" className="btn-ghost btn-sm" onClick={() => void remove(p)} aria-label="Устгах"><Trash2 size={14} /></button>}
-              </div>
-            </div>
-          ))}
-        </div>
+      {parcels === null ? <p className="empty">Ачаалж байна…</p> : !shown.length ? <p className="empty">Ачаа алга</p> : view === 'card' ? (
+        <div className="ec-grid">{shown.map(p => <EmcCard key={p.id} p={p} onPhoto={setPhoto} select={select(p)} actions={actions(p)} />)}</div>
+      ) : (
+        <EmcDayList parcels={shown} row={p => <EmcDayRow p={p} onPhoto={setPhoto} trailing={<>{select(p as Parcel)}{actions(p as Parcel)}</>} />} />
       )}
 
-      {form && <NewParcel customers={customers} onClose={() => setForm(false)} onSaved={() => { setForm(false); if (tab === 'RECEIVED') void load(); else setTab('RECEIVED') }} setBusy={setBusy} />}
+      {form && <NewParcel customers={customers} onClose={() => setForm(false)} onSaved={() => { setForm(false); setFilter('RECEIVED'); void load() }} setBusy={setBusy} />}
 
+      {photo && (
+        <div onClick={() => setPhoto(null)} style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8 }} />
+        </div>
+      )}
       {busy && (
         <div role="alertdialog" aria-live="assertive" style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: '1.15rem', fontWeight: 700 }}>
           {busy}
@@ -116,6 +110,16 @@ export default function EmcParcels() {
     </main>
   )
 }
+
+const ADMIN_CSS = `
+.emc-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.9rem}
+.emc-head .section-title{margin-right:auto!important}
+.emc-loadbar{position:sticky;top:.5rem;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.6rem .9rem;margin-bottom:.75rem;border:1px solid var(--accent);border-radius:12px;background:var(--surface)}
+.emc-pick{display:inline-flex;align-items:center;gap:.25rem;font-size:.8rem;cursor:pointer;white-space:nowrap}
+.emc-acts{display:inline-flex;align-items:center;gap:.3rem}
+.emc-paid{display:inline-flex;align-items:center;gap:.2rem;color:var(--green);font-weight:700;font-size:.78rem;white-space:nowrap}
+.emc-unpaid{color:var(--muted);font-size:.78rem;white-space:nowrap}
+`
 
 function NewParcel({ customers, onClose, onSaved, setBusy }: { customers: Customer[]; onClose: () => void; onSaved: () => void; setBusy: (s: string) => void }) {
   const [userId, setUserId] = useState('')
