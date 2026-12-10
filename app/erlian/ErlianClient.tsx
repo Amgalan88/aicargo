@@ -53,9 +53,11 @@ export default function ErlianClient() {
   }, [])
 
   const [listQ, setListQ] = useState('')
+  // Таб: эзэнгүй (хүлээгдэж буй) / Эрээнд эзэн олдсон / УБ-д олгосон
+  const [listTab, setListTab] = useState<'open' | 'found' | 'handed'>('open')
   const listTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const loadList = (query = listQ) => fetch(`/api/erlian/parcel?q=${encodeURIComponent(query.trim())}`).then(r => (r.ok ? r.json() : { parcels: [] })).then(j => setList(j.parcels ?? [])).catch(() => {})
-  useEffect(() => { if (authed && role === 'erlian') void loadList('') }, [authed, role]) // eslint-disable-line react-hooks/exhaustive-deps
+  const loadList = (query = listQ, tab = listTab) => fetch(`/api/erlian/parcel?state=${tab}&q=${encodeURIComponent(query.trim())}`).then(r => (r.ok ? r.json() : { parcels: [] })).then(j => setList(j.parcels ?? [])).catch(() => {})
+  useEffect(() => { if (authed && role === 'erlian') void loadList() }, [authed, role, listTab]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Тоо бичих зуур хайна
   function onListQ(v: string) {
@@ -227,7 +229,12 @@ export default function ErlianClient() {
         </div>
       )}
 
-      <h2 style={{ fontSize: '1.05rem', margin: '2rem 0 0.6rem' }}>TT санд хадгалсан · 已存入TT库 ({list?.length ?? 0})</h2>
+      <h2 style={{ fontSize: '1.05rem', margin: '2rem 0 0.6rem' }}>TT санд хадгалсан · 已存入TT库</h2>
+      <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.6rem' }}>
+        {([['open', 'Эзэнгүй · 无主'], ['found', 'Эзэн олдсон · 已找到人'], ['handed', 'УБ-д олгосон · 已发放']] as const).map(([k, label]) => (
+          <button key={k} type="button" className={listTab === k ? 'btn btn-sm' : 'btn-ghost btn-sm'} onClick={() => { setList(null); setListTab(k) }} style={{ flex: 1, fontSize: '0.8rem' }}>{label}</button>
+        ))}
+      </div>
       <input className="input" inputMode="text" placeholder="Трак код · 单号 (бичих зуур хайна · 输入即搜索)" value={listQ}
         onChange={e => onListQ(e.target.value)} style={{ marginBottom: '0.6rem' }} />
       {list === null ? <p className="empty">…</p> : !list.length ? <p className="empty">Олдсонгүй · 未找到</p> : (
