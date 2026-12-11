@@ -1,6 +1,7 @@
 'use client'
 // emc.aicargo.mn харилцагч: ачааны явц, зураг, жин, м³, машин, төлбөр (хүлээгдэж буй, төлсөн түүх).
 // Карт / Өдрөөр харах, өдөр / шөнө / нүд ээлтэй горим. Footer: Facebook, WeChat QR, данс (админы тохиргооноос)
+import { useEmcLive } from './useLive'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -31,6 +32,8 @@ export default function EmcClient({ cargo }: { cargo: Cargo }) {
 
   const load = () => fetch('/api/emc/my').then(r => (r.status === 401 ? (location.href = '/login', null) : r.json())).then(j => j && setData(j)).catch(() => {})
   useEffect(() => { void load() }, [])
+  // Нөгөө талын өөрчлөлт refresh-гүйгээр хэдэн секундэд харагдана
+  useEmcLive('my', () => { void load() })
 
   async function logout() {
     if (!await confirmAsync('Гарах уу?')) return

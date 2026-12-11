@@ -1,5 +1,6 @@
 'use client'
 // EMC: машинууд — замд яваа (ачигдсан) машиныг УБ-д буусан болгоно
+import { useEmcLive } from '@/app/emc/useLive'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
@@ -12,6 +13,8 @@ export default function EmcTrucks() {
   const [trucks, setTrucks] = useState<Truck[] | null>(null)
   const load = () => fetch('/api/emc/admin/trucks').then(r => r.json()).then(j => setTrucks(j.trucks ?? [])).catch(() => setTrucks([]))
   useEffect(() => { void load() }, [])
+  // Нөгөө талын өөрчлөлт refresh-гүйгээр хэдэн секундэд харагдана
+  useEmcLive('admin', () => { void load() })
 
   async function arrive(t: Truck) {
     if (!await confirmAsync(`«${t.name}» машин УБ-д буусан уу?\n${t.nos.join(', ')} ачааны харилцагчдад мэдэгдэл явна.`)) return

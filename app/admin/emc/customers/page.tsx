@@ -1,5 +1,6 @@
 'use client'
 // EMC: УБ-ын харилцагч (байгууллага) — зөвхөн энд бүртгэсэн утас emc.aicargo.mn-д нэвтэрнэ
+import { useEmcLive } from '@/app/emc/useLive'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -13,6 +14,8 @@ export default function EmcCustomers() {
   const [busy, setBusy] = useState(false)
   const load = () => fetch('/api/emc/admin/customers').then(r => r.json()).then(j => setList(j.customers ?? [])).catch(() => setList([]))
   useEffect(() => { void load() }, [])
+  // Нөгөө талын өөрчлөлт refresh-гүйгээр хэдэн секундэд харагдана
+  useEmcLive('admin', () => { void load() })
 
   async function add(e: React.FormEvent) {
     e.preventDefault(); setBusy(true)
