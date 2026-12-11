@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
   const me = await emcCustomer(req)
   if (!me) return NextResponse.json({ error: 'Нэвтэрнэ үү' }, { status: 401 })
   const [user, parcels] = await Promise.all([
-    prisma.user.findUnique({ where: { id: me.userId }, select: { name: true, phone: true } }),
+    prisma.user.findUnique({ where: { id: me.userId }, select: { name: true, phone: true, email: true } }),
     prisma.emcParcel.findMany({ where: { userId: me.userId, cargoId: me.cargoId }, orderBy: { seq: 'desc' }, take: 300 }),
   ])
   const trucks = await prisma.emcTruck.findMany({ where: { id: { in: [...new Set(parcels.map(p => p.truckId).filter((x): x is number => !!x))] } } })
