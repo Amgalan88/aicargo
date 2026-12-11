@@ -1,5 +1,5 @@
 'use client'
-// EMC: группийн (9-24, 5-24) каргонуудад ачилтын тооцоо — м³ / тонноор, дэвтэр ба ачааны зурагтай.
+// EMC: группийн (9-24, 5-24) каргонуудад ачилтын тооцоо — м³ / кг-аар, дэвтэр ба ачааны зурагтай.
 // Төлөөгүй / хоцорсон (1 хоног) / төлсөн хяналт, гараар «Төлсөн», өдрийн тооцоо дуусгах баталгаажуулалт
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -11,7 +11,7 @@ import type { AttachedImage } from '@/app/admin/assistant/media'
 
 type Cargo = { id: number; name: string; group: string }
 type Bill = {
-  id: number; date: string; volumeM3: string | null; weightTon: string | null; rateM3: number; rateTon: number; amountMnt: number; note: string | null
+  id: number; date: string; volumeM3: string | null; weightKg: string | null; rateM3: number; rateKg: number; amountMnt: number; note: string | null
   ledgerPhotos: string[]; goodsPhotos: string[]; dueAt: string; paidAt: string | null; paidBy: string | null; createdBy: string | null
   status: 'paid' | 'overdue' | 'unpaid'; cargo: Cargo
 }
@@ -24,7 +24,8 @@ const STATUS = { unpaid: 'Төлөөгүй', overdue: 'Хоцорсон', paid: 
 const FILTERS: [string, string][] = [['all', 'Бүгд'], ['unpaid', 'Төлөөгүй'], ['overdue', 'Хоцорсон'], ['paid', 'Төлсөн']]
 
 export default function EmcBills() {
-  const [data, setData] = useState<{ bills: Bill[]; cargos: Cargo[]; totals: { unpaid: number; unpaidCount: number; overdue: number; overdueCount: number } } | null>(null)
+  const [editing, setEditing] = useState<Bill | null>(null)
+  const [data, setData] = useState<{ bills: Bill[]; cargos: Cargo[]; lastRates: Record<number, { rateM3: number; rateKg: number }>; totals: { unpaid: number; unpaidCount: number; overdue: number; overdueCount: number } } | null>(null)
   const [filter, setFilter] = useState('all')
   const [day, setDay] = useState<DayState | null>(null)
   const [form, setForm] = useState(false)
@@ -49,12 +50,6 @@ export default function EmcBills() {
   async function setPaid(b: Bill, paid: boolean) {
     if (!await confirmAsync(paid ? `${b.cargo.name} · ${mnt(b.amountMnt)} — төлбөр орсон уу? (гараар)` : `${b.cargo.name} — «Төлсөн»-ийг буцаах уу?`)) return
     const r = await fetch(`/api/emc/admin/bills/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paid }) })
-    if (r.ok) load(); else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
-  }
-  async function editAmount(b: Bill) {
-    const v = window.prompt(`${b.cargo.name} — дүн (₮):`, String(b.amountMnt))
-    if (v == null) return
-    const r = await fetch(`/api/emc/admin/bills/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amountMnt: Number(v.replace(/[^\d]/g, '')) }) })
     if (r.ok) load(); else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
   }
   async function remove(b: Bill) {
@@ -112,7 +107,7 @@ export default function EmcBills() {
               <div className="eb-meta">
                 <span>{b.date.replace(/-/g, '.')}</span>
                 {b.volumeM3 && <span>{Number(b.volumeM3)} м³{b.rateM3 ? ` × ${mnt(b.rateM3)}` : ''}</span>}
-                {b.weightTon && <span>{Number(b.weightTon)} т{b.rateTon ? ` × ${mnt(b.rateTon)}` : ''}</span>}
+                {b.weightKg && <span>{Number(b.weightKg)} кг{b.rateKg ? ` × ${mnt(b.rateKg)}` : ''}</span>}
               </div>
               {b.note && <div className="eb-note">{b.note}</div>}
               {(b.ledgerPhotos.length > 0 || b.goodsPhotos.length > 0) && (
@@ -129,11 +124,11 @@ export default function EmcBills() {
                 <b className="eb-amt">{mnt(b.amountMnt)}</b>
                 <span className="eb-act">
                   {b.paidAt
-                    ? <span className="eb-paid" title={b.paidBy ?? ''}><CheckCircle2 size={14} /> {b.paidBy === 'QPay' ? 'QPay' : 'Гараар'} · {when(b.paidAt)}{b.paidBy !== 'QPay' && <button type="button" onClick={() => void setPaid(b, false)}>Буцаах</button>}</span>
+                    ? <span className="eb-paid" title={b.paidBy ?? ''}><CheckCircle2 size={14} /> {b.paidBy === 'QPay' ? 'QPay' : 'Гараар'} · {when(b.paidAt)}{b.paidBy !== 'QPay' && <button type="button" onClick={() => void setPaid(b, false)}>Буцаах</button>}<button type="button" onClick={() => setEditing(b)}>Засах</button></span>
                     : <>
                         <small>{b.status === 'overdue' ? 'Хугацаа хэтэрсэн' : `Хугацаа ${when(b.dueAt)}`}</small>
                         <button type="button" className="btn btn-sm" onClick={() => void setPaid(b, true)}>Төлсөн</button>
-                        <button type="button" className="btn-ghost btn-sm" onClick={() => void editAmount(b)} aria-label="Дүн засах"><Pencil size={13} /></button>
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => setEditing(b)} aria-label="Засах" title="Засах"><Pencil size={13} /></button>
                         <button type="button" className="btn-ghost btn-sm" onClick={() => void remove(b)} aria-label="Устгах"><Trash2 size={13} /></button>
                       </>}
                 </span>
@@ -143,7 +138,8 @@ export default function EmcBills() {
         </div>
       )}
 
-      {form && data && <BillForm cargos={data.cargos} onClose={() => setForm(false)} onSaved={() => { setForm(false); load() }} setBusy={setBusy} />}
+      {form && data && <BillForm cargos={data.cargos} lastRates={data.lastRates ?? {}} onClose={() => setForm(false)} onSaved={() => { setForm(false); load() }} setBusy={setBusy} />}
+      {editing && data && <BillForm cargos={data.cargos} lastRates={data.lastRates ?? {}} initial={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} setBusy={setBusy} />}
 
       {closeAsk && day && (
         <div className="eb-modal" role="dialog" aria-modal="true">
@@ -181,41 +177,62 @@ export default function EmcBills() {
   )
 }
 
-function BillForm({ cargos, onClose, onSaved, setBusy }: { cargos: Cargo[]; onClose: () => void; onSaved: () => void; setBusy: (s: string) => void }) {
+// Тооцоо оруулах / засах. Карго сонгоход тэр каргод сүүлд хэрэглэсэн үнэ (эсвэл тохиргооны тариф) өөрөө бөглөгдөнө
+function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
+  cargos: Cargo[]; lastRates: Record<number, { rateM3: number; rateKg: number }>; initial?: Bill
+  onClose: () => void; onSaved: () => void; setBusy: (s: string) => void
+}) {
+  const edit = !!initial
+  const paidLock = !!initial?.paidAt
   const [q, setQ] = useState('')
-  const [cargoId, setCargoId] = useState<number | null>(null)
-  const [date, setDate] = useState(ubToday())
-  const [m3, setM3] = useState('')
-  const [ton, setTon] = useState('')
-  const [rateM3, setRateM3] = useState('')
-  const [rateTon, setRateTon] = useState('')
-  const [amount, setAmount] = useState('')
-  const [note, setNote] = useState('')
+  const [cargoId, setCargoId] = useState<number | null>(initial?.cargo.id ?? null)
+  const [date, setDate] = useState(initial?.date ?? ubToday())
+  const [m3, setM3] = useState(initial?.volumeM3 ? String(Number(initial.volumeM3)) : '')
+  const [kg, setKg] = useState(initial?.weightKg ? String(Number(initial.weightKg)) : '')
+  const [rateM3, setRateM3] = useState(initial ? String(initial.rateM3 || '') : '')
+  const [rateKg, setRateKg] = useState(initial ? String(initial.rateKg || '') : '')
+  const [amount, setAmount] = useState(() => {
+    if (!initial) return ''
+    const calc = Math.round(Number(initial.volumeM3 ?? 0) * initial.rateM3 + Number(initial.weightKg ?? 0) * initial.rateKg)
+    return calc === initial.amountMnt ? '' : String(initial.amountMnt)
+  })
+  const [note, setNote] = useState(initial?.note ?? '')
+  const [keepLedger, setKeepLedger] = useState<string[]>(initial?.ledgerPhotos ?? [])
+  const [keepGoods, setKeepGoods] = useState<string[]>(initial?.goodsPhotos ?? [])
   const [ledger, setLedger] = useState<AttachedImage[]>([])
   const [goods, setGoods] = useState<AttachedImage[]>([])
+  const [defaults, setDefaults] = useState<{ rateM3?: number; rateKg?: number }>({})
 
   useEffect(() => {
-    fetch('/api/emc/admin/settings').then(r => r.json()).then(d => { if (d.rateM3) setRateM3(String(d.rateM3)); if (d.rateTon) setRateTon(String(d.rateTon)) }).catch(() => {})
+    fetch('/api/emc/admin/settings').then(r => r.json()).then(d => setDefaults({ rateM3: d.rateM3 ?? undefined, rateKg: d.rateKg ?? undefined })).catch(() => {})
   }, [])
+  // Шинэ тооцоо: карго сонгоход тэр каргын сүүлийн үнэ, байхгүй бол тохиргооны тариф
+  useEffect(() => {
+    if (edit || !cargoId) return
+    const last = lastRates[cargoId]
+    setRateM3(String(last?.rateM3 || defaults.rateM3 || ''))
+    setRateKg(String(last?.rateKg || defaults.rateKg || ''))
+  }, [cargoId, edit, lastRates, defaults])
 
   const n = (v: string) => Number(v.replace(',', '.')) || 0
-  const calc = Math.round(n(m3) * n(rateM3) + n(ton) * n(rateTon))
+  const calc = Math.round(n(m3) * n(rateM3) + n(kg) * n(rateKg))
   const total = amount ? Number(amount.replace(/[^\d]/g, '')) : calc
   const shown = cargos.filter(c => !q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase()))
   const picked = cargos.find(c => c.id === cargoId)
+  const remembered = !edit && cargoId && lastRates[cargoId]
 
   async function save() {
     if (!cargoId) { toast.error('Каргогоо сонгоно уу'); return }
-    if (!total) { toast.error('м³ / тонн, үнээ оруулна уу'); return }
+    if (!paidLock && !total) { toast.error('м³ / кг, үнээ оруулна уу'); return }
     setBusy('Хадгалж байна…')
+    const img = (a: AttachedImage[]) => a.map(i => ({ mediaType: i.mediaType, data: i.data }))
+    const body = { targetCargoId: cargoId, date, volumeM3: m3, weightKg: kg, rateM3: n(rateM3), rateKg: n(rateKg), amountMnt: amount ? total : '', note, ledgerImages: img(ledger), goodsImages: img(goods) }
     try {
-      const r = await fetch('/api/emc/admin/bills', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetCargoId: cargoId, date, volumeM3: m3, weightTon: ton, rateM3: n(rateM3), rateTon: n(rateTon), amountMnt: amount ? total : '', note,
-          ledgerImages: ledger.map(i => ({ mediaType: i.mediaType, data: i.data })), goodsImages: goods.map(i => ({ mediaType: i.mediaType, data: i.data })) }),
-      })
+      const r = edit
+        ? await fetch(`/api/emc/admin/bills/${initial!.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, edit: true, keepLedger, keepGoods }) })
+        : await fetch('/api/emc/admin/bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = await r.json().catch(() => ({}))
-      if (r.ok) { toast.success(`${picked?.name} · ${mnt(total)} — каргод мэдэгдэл явлаа`); onSaved() } else toast.error(j.error || 'Алдаа')
+      if (r.ok) { toast.success(edit ? 'Засагдлаа' : `${picked?.name} · ${mnt(total)} — каргод мэдэгдэл явлаа`); onSaved() } else toast.error(j.error || 'Алдаа')
     } catch { toast.error('Холболтын алдаа') } finally { setBusy('') }
   }
 
@@ -223,11 +240,12 @@ function BillForm({ cargos, onClose, onSaved, setBusy }: { cargos: Cargo[]; onCl
     <div className="eb-modal" role="dialog" aria-modal="true">
       <div className="card eb-form">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <b style={{ fontSize: '1.1rem' }}>Ачилтын тооцоо</b>
+          <b style={{ fontSize: '1.1rem' }}>{edit ? 'Тооцоо засах' : 'Ачилтын тооцоо'}</b>
           <button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="Хаах"><X size={16} /></button>
         </div>
+        {paidLock && <p className="eb-lock">Төлөгдсөн тооцоо — зөвхөн тайлбар, зургийг засна.</p>}
         {picked ? (
-          <div className="eb-picked"><b>{picked.name}</b>{picked.group && <em>{picked.group}</em>}<button type="button" onClick={() => setCargoId(null)}>Солих</button></div>
+          <div className="eb-picked"><b>{picked.name}</b>{picked.group && <em>{picked.group}</em>}{!paidLock && <button type="button" onClick={() => setCargoId(null)}>Солих</button>}</div>
         ) : (
           <div>
             <input className="input" placeholder="Карго хайх…" value={q} onChange={e => setQ(e.target.value)} autoFocus />
@@ -237,21 +255,24 @@ function BillForm({ cargos, onClose, onSaved, setBusy }: { cargos: Cargo[]; onCl
             </div>
           </div>
         )}
-        <label>Ачилтын өдөр<input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-        <div className="eb-2">
-          <label>Эзлэхүүн (м³)<input className="input" inputMode="decimal" value={m3} onChange={e => setM3(e.target.value)} /></label>
-          <label>1 м³ үнэ (₮)<input className="input" inputMode="numeric" value={rateM3} onChange={e => setRateM3(e.target.value)} /></label>
-          <label>Жингээр (тонн)<input className="input" inputMode="decimal" value={ton} onChange={e => setTon(e.target.value)} placeholder="байхгүй бол хоосон" /></label>
-          <label>1 тонн үнэ (₮)<input className="input" inputMode="numeric" value={rateTon} onChange={e => setRateTon(e.target.value)} /></label>
-        </div>
-        <div className="eb-total">
-          <span>Нийт</span><b>{mnt(total)}</b>
-          <input className="input" inputMode="numeric" placeholder="Гараар засах" value={amount} onChange={e => setAmount(e.target.value)} />
-        </div>
+        <fieldset disabled={paidLock} className="eb-fs">
+          <label>Ачилтын өдөр<input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+          <div className="eb-2">
+            <label>Эзлэхүүн (м³)<input className="input" inputMode="decimal" value={m3} onChange={e => setM3(e.target.value)} /></label>
+            <label>1 м³ үнэ (₮)<input className="input" inputMode="numeric" value={rateM3} onChange={e => setRateM3(e.target.value)} /></label>
+            <label>Жингээр (кг)<input className="input" inputMode="decimal" value={kg} onChange={e => setKg(e.target.value)} placeholder="байхгүй бол хоосон" /></label>
+            <label>1 кг үнэ (₮)<input className="input" inputMode="numeric" value={rateKg} onChange={e => setRateKg(e.target.value)} /></label>
+          </div>
+          {remembered && <small className="eb-hint">Энэ каргод сүүлд хэрэглэсэн үнэ бөглөгдсөн</small>}
+          <div className="eb-total">
+            <span>Нийт</span><b>{mnt(total)}</b>
+            <input className="input" inputMode="numeric" placeholder="Гараар засах" value={amount} onChange={e => setAmount(e.target.value)} />
+          </div>
+        </fieldset>
         <label>Тайлбар<input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="жш 32 хайрцаг" /></label>
-        <PhotoPicker label="Тооцоо хөтөлсөн дэвтрийн зураг" value={ledger} onChange={setLedger} />
-        <PhotoPicker label="Ачааны тоо харагдах зураг" value={goods} onChange={setGoods} />
-        <button type="button" className="btn" onClick={() => void save()}>Хадгалах · каргод илгээх</button>
+        <PhotoPicker label="Тооцоо хөтөлсөн дэвтрийн зураг" value={ledger} onChange={setLedger} existing={keepLedger} onExisting={setKeepLedger} />
+        <PhotoPicker label="Ачааны тоо харагдах зураг" value={goods} onChange={setGoods} existing={keepGoods} onExisting={setKeepGoods} />
+        <button type="button" className="btn" onClick={() => void save()}>{edit ? 'Хадгалах' : 'Хадгалах · каргод илгээх'}</button>
       </div>
     </div>
   )
@@ -296,6 +317,10 @@ const CSS = `
 .eb-modal.dark{background:rgba(0,0,0,.88);align-items:center}
 .eb-modal > .card{width:100%;max-width:520px;display:flex;flex-direction:column;gap:.65rem;margin-top:2rem;padding:1rem 1.1rem}
 .eb-form label{display:flex;flex-direction:column;gap:.2rem;font-size:.88rem}
+.eb-fs{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:.65rem;min-width:0}
+.eb-fs:disabled{opacity:.55}
+.eb-lock{margin:0;padding:.5rem .7rem;border-radius:8px;background:var(--surface2);font-size:.85rem}
+.eb-hint{color:var(--green);font-size:.78rem;margin-top:-.35rem}
 .eb-2{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
 .eb-total{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border-radius:10px;background:var(--surface2)}
 .eb-total b{font-size:1.25rem;color:var(--accent);flex:1}.eb-total .input{max-width:140px}

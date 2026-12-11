@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { compressImage } from '@/app/admin/assistant/media'
 
-type Form = { facebookUrl: string; bankName: string; bankAccountHolder: string; bankAccountNumber: string; bankTransferNote: string; rateM3: string; rateTon: string }
+type Form = { facebookUrl: string; bankName: string; bankAccountHolder: string; bankAccountNumber: string; bankTransferNote: string; rateM3: string; rateKg: string }
 
 export default function EmcSettings() {
   const [f, setF] = useState<Form | null>(null)
@@ -15,7 +15,7 @@ export default function EmcSettings() {
 
   useEffect(() => {
     fetch('/api/emc/admin/settings').then(r => r.json()).then(d => {
-      setF({ facebookUrl: d.facebookUrl ?? '', bankName: d.bankName ?? '', bankAccountHolder: d.bankAccountHolder ?? '', bankAccountNumber: d.bankAccountNumber ?? '', bankTransferNote: d.bankTransferNote ?? '', rateM3: d.rateM3 ? String(d.rateM3) : '', rateTon: d.rateTon ? String(d.rateTon) : '' })
+      setF({ facebookUrl: d.facebookUrl ?? '', bankName: d.bankName ?? '', bankAccountHolder: d.bankAccountHolder ?? '', bankAccountNumber: d.bankAccountNumber ?? '', bankTransferNote: d.bankTransferNote ?? '', rateM3: d.rateM3 ? String(d.rateM3) : '', rateKg: d.rateKg ? String(d.rateKg) : '' })
       setQr(d.wechatQrUrl ?? '')
     }).catch(() => {})
   }, [])
@@ -66,7 +66,7 @@ export default function EmcSettings() {
           <b>Каргонуудад ачилтын тооцоо — тариф</b>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
             <label>1 м³ (₮)<input className="input" inputMode="numeric" value={f.rateM3} onChange={set('rateM3')} placeholder="жш 30000" /></label>
-            <label>1 тонн (₮)<input className="input" inputMode="numeric" value={f.rateTon} onChange={set('rateTon')} placeholder="жш 50000" /></label>
+            <label>1 кг (₮)<input className="input" inputMode="numeric" value={f.rateKg} onChange={set('rateKg')} placeholder="жш 800" /></label>
           </div>
           <button className="btn" disabled={busy}>{busy ? '…' : 'Хадгалах'}</button>
         </form>

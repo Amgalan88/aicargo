@@ -1065,9 +1065,9 @@ model EmcSettings {
   cargoId     Int      @id
   facebookUrl String?
   wechatQrUrl String?
-  // Каргонуудад ачилтын тооцоо: 1 м³ ба 1 тоннын үнэ (₮)
+  // Каргонуудад ачилтын тооцоо: 1 м³ ба 1 кг-ын үнэ (₮)
   rateM3      Int?
-  rateTon     Int?
+  rateKg      Int? // 1 кг-ын үнэ (₮)
   updatedAt   DateTime @default(now()) @updatedAt
 }
 
@@ -1079,9 +1079,9 @@ model EmcBill {
   targetCargoId Int // тооцоо төлөх карго
   date          String // ачилтын өдөр YYYY-MM-DD (УБ)
   volumeM3      Decimal?  @db.Decimal(10, 3)
-  weightTon     Decimal?  @db.Decimal(10, 3)
+  weightKg      Decimal?  @db.Decimal(10, 2)
   rateM3        Int       @default(0)
-  rateTon       Int       @default(0)
+  rateKg        Int       @default(0)
   amountMnt     Int
   note          String?
   ledgerPhotos  Json      @default("[]") // тооцоо хөтөлсөн дэвтрийн зураг

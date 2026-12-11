@@ -5,16 +5,17 @@ import { Camera, ImagePlus } from 'lucide-react'
 import { compressImage, type AttachedImage } from '@/app/admin/assistant/media'
 import AssistantCamera from '@/app/admin/assistant/AssistantCamera'
 
-export default function PhotoPicker({ label, value, onChange, max = 6 }: { label: string; value: AttachedImage[]; onChange: (v: AttachedImage[]) => void; max?: number }) {
+// existing: аль хэдийн хадгалсан зургийн URL (засах үед) — хасаж болно, нийт тоонд орно
+export default function PhotoPicker({ label, value, onChange, max = 6, existing = [], onExisting }: { label: string; value: AttachedImage[]; onChange: (v: AttachedImage[]) => void; max?: number; existing?: string[]; onExisting?: (v: string[]) => void }) {
   const [camera, setCamera] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const ref = useRef(value)
   ref.current = value
 
   async function add(files: FileList | File[]) {
-    const list = Array.from(files).filter(f => f.type.startsWith('image/')).slice(0, max - ref.current.length)
+    const list = Array.from(files).filter(f => f.type.startsWith('image/')).slice(0, max - existing.length - ref.current.length)
     const out = (await Promise.all(list.map(f => compressImage(f).catch(() => null)))).filter((x): x is AttachedImage => !!x)
-    onChange([...ref.current, ...out].slice(0, max))
+    onChange([...ref.current, ...out].slice(0, max - existing.length))
   }
   const openCamera = () => {
     if (!matchMedia('(pointer: coarse)').matches || !navigator.mediaDevices?.getUserMedia) { fileRef.current?.click(); return }
@@ -23,8 +24,15 @@ export default function PhotoPicker({ label, value, onChange, max = 6 }: { label
 
   return (
     <div className="pp">
-      <span className="pp-l">{label} <small>{value.length}/{max}</small></span>
+      <span className="pp-l">{label} <small>{existing.length + value.length}/{max}</small></span>
       <div className="pp-row">
+        {existing.map(u => (
+          <span key={u} className="pp-item">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={u} alt="" />
+            <button type="button" onClick={() => onExisting?.(existing.filter(x => x !== u))} aria-label="Хасах">×</button>
+          </span>
+        ))}
         {value.map((im, i) => (
           <span key={im.url} className="pp-item">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -32,7 +40,7 @@ export default function PhotoPicker({ label, value, onChange, max = 6 }: { label
             <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Хасах">×</button>
           </span>
         ))}
-        {value.length < max && (
+        {existing.length + value.length < max && (
           <>
             <button type="button" className="pp-add" onClick={openCamera} aria-label="Зураг авах"><Camera size={20} /></button>
             <button type="button" className="pp-add" onClick={() => fileRef.current?.click()} aria-label="Галерейгаас"><ImagePlus size={20} /></button>
@@ -40,7 +48,7 @@ export default function PhotoPicker({ label, value, onChange, max = 6 }: { label
         )}
       </div>
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files) void add(e.target.files); e.target.value = '' }} />
-      {camera && <AssistantCamera count={value.length} max={max} last={value[value.length - 1]?.url} onShot={f => add([f])} onFiles={f => void add(f)} onClose={() => setCamera(false)} />}
+      {camera && <AssistantCamera count={existing.length + value.length} max={max} last={value[value.length - 1]?.url} onShot={f => add([f])} onFiles={f => void add(f)} onClose={() => setCamera(false)} />}
     </div>
   )
 }
