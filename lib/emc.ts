@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server'
 import { prisma } from './prisma'
 import { getVerifiedUserFromRequest } from './auth'
 import { sendPushToUsers } from './push'
+import { sendEmcEmail } from './mail'
 
 export { EMC_SLUG } from './emc-slug'
 import { EMC_SLUG } from './emc-slug'
@@ -39,9 +40,16 @@ export async function emcCustomer(req: NextRequest) {
   return { ...u, cargoId: id }
 }
 
-/** Харилцагчдад апп мэдэгдэл (push). Алдаа гарсан ч үндсэн үйлдлийг зогсоохгүй */
+/** Харилцагчдад апп мэдэгдэл (push) + и-мэйл (Resend) давхар. Алдаа гарсан ч үндсэн үйлдлийг зогсоохгүй */
 export async function notifyEmc(userIds: number[], title: string, body: string) {
   const ids = [...new Set(userIds)]
   if (!ids.length) return
-  await sendPushToUsers(ids.map(userId => ({ userId, payload: { title, body, url: '/emc', tag: 'emc' } }))).catch(e => console.error('[emc-push]', e))
+  const [users, cargo] = await Promise.all([
+    prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
+    prisma.cargo.findUnique({ where: { slug: EMC_SLUG }, select: { name: true } }),
+  ])
+  await Promise.allSettled([
+    sendPushToUsers(ids.map(userId => ({ userId, payload: { title, body, url: '/emc', tag: 'emc' } }))),
+    ...users.filter(u => u.email).map(u => sendEmcEmail(u.email!, title, body, cargo?.name || 'EMC')),
+  ]).then(rs => rs.forEach(r => { if (r.status === 'rejected') console.error('[emc-notify]', r.reason) }))
 }

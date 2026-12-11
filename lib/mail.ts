@@ -84,3 +84,20 @@ ${cargoName} өнөөдөр ${closingTime} цаг хүртэл ажиллаж б
 }
 
 
+
+// emc.aicargo.mn: ачаа хүлээн авсан / ачигдсан / УБ-д буусан — push-тай давхар и-мэйл
+export async function sendEmcEmail(email: string, title: string, body: string, cargoName: string) {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const url = 'https://emc.aicargo.mn/emc'
+  await send({
+    from: FROM,
+    to: email,
+    subject: `${title} · ${cargoName}`,
+    text: `${title}\n\n${body}\n\nДэлгэрэнгүй: ${url}\n\n— ${cargoName}`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#191919">
+<h2 style="margin:0 0 12px;font-size:20px">${esc(title)}</h2>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6">${esc(body)}</p>
+<p style="margin:0 0 24px"><a href="${url}" style="display:inline-block;background:#c05a2a;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:bold">Ачаагаа харах</a></p>
+<p style="color:#888;font-size:13px;margin:0">— ${esc(cargoName)}</p></div>`,
+  })
+}

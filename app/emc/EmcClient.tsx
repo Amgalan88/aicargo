@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Bell, LogOut, Truck, Package, Receipt, CheckCircle2, X, Copy, MessageCircle, Landmark } from 'lucide-react'
+import { Bell, LogOut, Truck, Package, Receipt, CheckCircle2, X, Copy, MessageCircle, Landmark, Mail } from 'lucide-react'
 import NavLogo from '@/app/components/NavLogo'
 import ThemeToggle from '@/app/components/ThemeToggle'
 import { usePush } from '@/lib/pwa-client'
@@ -17,7 +17,7 @@ type Cargo = {
 }
 
 export default function EmcClient({ cargo }: { cargo: Cargo }) {
-  const [data, setData] = useState<{ user: { name: string; phone: string } | null; parcels: EmcParcelView[] } | null>(null)
+  const [data, setData] = useState<{ user: { name: string; phone: string; email: string | null } | null; parcels: EmcParcelView[] } | null>(null)
   const [tab, setTab] = useState<'parcels' | 'pay'>('parcels')
   const [filter, setFilter] = useState('all')
   const [view, setView] = useState<'card' | 'day'>('card')
@@ -79,6 +79,8 @@ export default function EmcClient({ cargo }: { cargo: Cargo }) {
         {push.state === 'needs-install' && (
           <p className="emc-push"><Bell size={16} /> <span>Мэдэгдэл авахын тулд «Нүүр дэлгэцэнд нэмэх»-ээр апп болгож суулгана уу.</span></p>
         )}
+
+        {data?.user && <EmailRow email={data.user.email} onSaved={email => setData(d => d && d.user ? { ...d, user: { ...d.user, email } } : d)} />}
 
         {/* Тойм — нэг мөрөнд */}
         <section className="emc-stats">
@@ -152,6 +154,32 @@ export default function EmcClient({ cargo }: { cargo: Cargo }) {
         </div>
       )}
     </div>
+  )
+}
+
+// И-мэйл: мэдэгдэл апп мэдэгдэлтэй давхар и-мэйлээр очно
+function EmailRow({ email, onSaved }: { email: string | null; onSaved: (e: string | null) => void }) {
+  const [edit, setEdit] = useState(!email)
+  const [v, setV] = useState(email ?? '')
+  const [busy, setBusy] = useState(false)
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true)
+    const r = await fetch('/api/emc/me', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: v }) })
+    const j = await r.json().catch(() => ({}))
+    setBusy(false)
+    if (r.ok) { onSaved(j.email ?? null); setEdit(!j.email); toast.success(j.email ? 'И-мэйл хадгалагдлаа' : 'И-мэйл арилгалаа') }
+    else toast.error(j.error || 'Алдаа')
+  }
+  if (!edit && email) return (
+    <p className="emc-mail-line"><Mail size={14} /> Мэдэгдэл и-мэйлээр ч очно: <b>{email}</b> <button type="button" onClick={() => setEdit(true)}>Солих</button></p>
+  )
+  return (
+    <form className="emc-mail" onSubmit={save}>
+      <Mail size={16} />
+      <input type="email" inputMode="email" placeholder="И-мэйлээ оруулбал мэдэгдэл и-мэйлээр ч очно" value={v} onChange={e => setV(e.target.value)} />
+      <button className="btn btn-sm" disabled={busy || (!v.trim() && !email)}>{busy ? '…' : 'Хадгалах'}</button>
+      {email && <button type="button" className="btn-ghost btn-sm" onClick={() => { setV(email); setEdit(false) }}>Болих</button>}
+    </form>
   )
 }
 
@@ -261,6 +289,11 @@ const CSS = `
 .emc-who b{font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
 .emc-who small{color:var(--muted);font-size:.74rem}
 .emc-push{width:100%;display:flex;align-items:center;gap:.5rem;text-align:left;padding:.55rem .8rem;margin:0 0 .8rem;border:1px dashed var(--accent);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;font-size:.84rem}
+.emc-mail{display:flex;align-items:center;gap:.5rem;padding:.45rem .5rem .45rem .8rem;margin:0 0 .8rem;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.emc-mail input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:.86rem;outline:none}
+.emc-mail-line{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin:0 0 .8rem;color:var(--muted);font-size:.8rem}
+.emc-mail-line b{color:var(--text);font-weight:600}
+.emc-mail-line button{border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer;padding:0}
 .emc-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-bottom:.8rem}
 .emc-stats button{display:flex;flex-direction:column;align-items:center;gap:.05rem;padding:.45rem .2rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;min-width:0}
 .emc-stats b{font-size:1.1rem;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
