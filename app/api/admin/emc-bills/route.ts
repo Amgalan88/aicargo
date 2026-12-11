@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   if (Number.isInteger(refresh) && refresh > 0) return NextResponse.json({ paid: await refreshBillPay(refresh, g.cargoId) })
   const bills = await prisma.emcBill.findMany({
     where: { targetCargoId: g.cargoId }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 200,
-    select: { id: true, date: true, volumeM3: true, weightTon: true, rateM3: true, rateTon: true, amountMnt: true, note: true, ledgerPhotos: true, goodsPhotos: true, dueAt: true, paidAt: true, paidBy: true, createdAt: true },
+    select: { id: true, date: true, volumeM3: true, weightKg: true, rateM3: true, rateKg: true, amountMnt: true, note: true, ledgerPhotos: true, goodsPhotos: true, dueAt: true, paidAt: true, paidBy: true, createdAt: true },
   })
   const rows = bills.map(b => ({ ...b, status: billStatus(b) }))
   const open = rows.filter(b => b.status !== 'paid')

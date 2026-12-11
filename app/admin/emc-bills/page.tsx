@@ -1,11 +1,11 @@
 'use client'
-// Группийн каргоны админ: EMC (Эрээн) ачилтын тооцоо — м³ / тонн, дэвтэр ба ачааны зураг, хугацаа, QPay-ээр төлөх
+// Группийн каргоны админ: EMC (Эрээн) ачилтын тооцоо — м³ / кг, дэвтэр ба ачааны зураг, хугацаа, QPay-ээр төлөх
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CheckCircle2, X } from 'lucide-react'
 
 type Bill = {
-  id: number; date: string; volumeM3: string | null; weightTon: string | null; rateM3: number; rateTon: number; amountMnt: number; note: string | null
+  id: number; date: string; volumeM3: string | null; weightKg: string | null; rateM3: number; rateKg: number; amountMnt: number; note: string | null
   ledgerPhotos: string[]; goodsPhotos: string[]; dueAt: string; paidAt: string | null; paidBy: string | null; status: 'paid' | 'overdue' | 'unpaid'
 }
 const mnt = (n: number) => `₮${n.toLocaleString('en-US')}`
@@ -37,7 +37,7 @@ export default function CargoEmcBills() {
       </header>
       <div className="cb-meta">
         {b.volumeM3 && <span>{Number(b.volumeM3)} м³{b.rateM3 ? ` × ${mnt(b.rateM3)}` : ''}</span>}
-        {b.weightTon && <span>{Number(b.weightTon)} тонн{b.rateTon ? ` × ${mnt(b.rateTon)}` : ''}</span>}
+        {b.weightKg && <span>{Number(b.weightKg)} кг{b.rateKg ? ` × ${mnt(b.rateKg)}` : ''}</span>}
       </div>
       {b.note && <div>{b.note}</div>}
       {(b.ledgerPhotos.length > 0 || b.goodsPhotos.length > 0) && (

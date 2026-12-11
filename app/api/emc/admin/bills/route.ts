@@ -28,16 +28,19 @@ export async function GET(req: NextRequest) {
     ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
     ...(status === 'paid' ? { paidAt: { not: null } } : status === 'unpaid' ? { paidAt: null, dueAt: { gte: now } } : status === 'overdue' ? { paidAt: null, dueAt: { lt: now } } : {}),
   }
-  const [bills, cargos, open] = await Promise.all([
+  const [bills, cargos, open, last] = await Promise.all([
     prisma.emcBill.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 300 }),
     groupCargos(),
     prisma.emcBill.findMany({ where: { cargoId: admin.cargoId, paidAt: null }, select: { amountMnt: true, dueAt: true } }),
+    // Карго бүрт сүүлд хэрэглэсэн үнэ — шинэ тооцоонд автоматаар бөглөнө
+    prisma.emcBill.findMany({ where: { cargoId: admin.cargoId }, distinct: ['targetCargoId'], orderBy: { id: 'desc' }, select: { targetCargoId: true, rateM3: true, rateKg: true } }),
   ])
   const names = new Map(cargos.map(c => [c.id, c]))
   const overdue = open.filter(b => b.dueAt < now)
   return NextResponse.json({
     bills: bills.map(b => ({ ...b, status: billStatus(b), cargo: names.get(b.targetCargoId) ?? { id: b.targetCargoId, name: '—', group: '' } })),
     cargos,
+    lastRates: Object.fromEntries(last.map(l => [l.targetCargoId, { rateM3: l.rateM3, rateKg: l.rateKg }])),
     totals: { unpaid: open.reduce((a, b) => a + b.amountMnt, 0), unpaidCount: open.length, overdue: overdue.reduce((a, b) => a + b.amountMnt, 0), overdueCount: overdue.length },
   })
 }
@@ -50,11 +53,11 @@ export async function POST(req: NextRequest) {
   const cargo = Number.isInteger(target) ? await prisma.cargo.findFirst({ where: { id: target, groupId: { not: null } }, select: { id: true, name: true } }) : null
   if (!cargo) return NextResponse.json({ error: 'Каргогоо сонгоно уу' }, { status: 400 })
   const date = typeof b?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : ubToday()
-  const volumeM3 = num(b?.volumeM3), weightTon = num(b?.weightTon)
-  const rateM3 = Math.max(0, Math.round(Number(b?.rateM3) || 0)), rateTon = Math.max(0, Math.round(Number(b?.rateTon) || 0))
-  const calc = Math.round((volumeM3 ?? 0) * rateM3 + (weightTon ?? 0) * rateTon)
+  const volumeM3 = num(b?.volumeM3), weightKg = num(b?.weightKg)
+  const rateM3 = Math.max(0, Math.round(Number(b?.rateM3) || 0)), rateKg = Math.max(0, Math.round(Number(b?.rateKg) || 0))
+  const calc = Math.round((volumeM3 ?? 0) * rateM3 + (weightKg ?? 0) * rateKg)
   const amountMnt = b?.amountMnt != null && b.amountMnt !== '' ? Math.round(Number(b.amountMnt)) : calc
-  if (!Number.isFinite(amountMnt) || amountMnt <= 0 || amountMnt > 2_000_000_000) return NextResponse.json({ error: 'Дүн буруу — м³ / тонн, үнээ шалгана уу' }, { status: 400 })
+  if (!Number.isFinite(amountMnt) || amountMnt <= 0 || amountMnt > 2_000_000_000) return NextResponse.json({ error: 'Дүн буруу — м³ / кг, үнээ шалгана уу' }, { status: 400 })
   const ledger = (Array.isArray(b?.ledgerImages) ? b.ledgerImages : []).map(validImage).filter(Boolean).slice(0, 6)
   const goods = (Array.isArray(b?.goodsImages) ? b.goodsImages : []).map(validImage).filter(Boolean).slice(0, 6)
   const up = (imgs: { mediaType: string; data: string }[], kind: string) => Promise.all(imgs.map(i =>
@@ -63,12 +66,12 @@ export async function POST(req: NextRequest) {
   const actor = await prisma.user.findUnique({ where: { id: admin.userId }, select: { name: true } })
   const bill = await prisma.emcBill.create({
     data: {
-      cargoId: admin.cargoId, targetCargoId: cargo.id, date, volumeM3, weightTon, rateM3, rateTon, amountMnt,
+      cargoId: admin.cargoId, targetCargoId: cargo.id, date, volumeM3, weightKg, rateM3, rateKg, amountMnt,
       note: String(b?.note ?? '').trim().slice(0, 500) || null, ledgerPhotos, goodsPhotos,
       dueAt: new Date(Date.now() + BILL_DUE_MS), createdBy: actor?.name ?? null,
     },
   })
-  const parts = [volumeM3 ? `${volumeM3} м³` : null, weightTon ? `${weightTon} тонн` : null].filter(Boolean).join(' + ')
+  const parts = [volumeM3 ? `${volumeM3} м³` : null, weightKg ? `${weightKg} кг` : null].filter(Boolean).join(' + ')
   await notifyCargoAdmins(cargo.id, `EMC ачилтын тооцоо · ${mnt(amountMnt)}`, `${date} ачилт${parts ? ` (${parts})` : ''} — 24 цагийн дотор төлнө үү`)
   return NextResponse.json({ ok: true, id: bill.id })
 }
