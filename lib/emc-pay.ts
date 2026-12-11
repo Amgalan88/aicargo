@@ -32,7 +32,7 @@ export type EmcSettle = 'unknown' | 'unpaid' | 'mismatch' | 'already' | 'paid'
 /** Byl-ээс нэхэмжлэхийн төлөвийг шалгаж, төлөгдсөн бол ачааг «Төлсөн» болгоно */
 export async function settleEmcInvoice(invoiceId: number): Promise<EmcSettle> {
   const p = await prisma.emcParcel.findUnique({ where: { bylInvoiceId: invoiceId } })
-  if (!p) return 'unknown'
+  if (!p) return settleEmcBill(invoiceId)
   if (p.paidAt) return 'already'
   const acc = emcBylAccount()
   if (!acc) throw new Error('EMC Byl түлхүүр алга')
@@ -53,4 +53,30 @@ export async function refreshEmcPay(parcelId: number, userId: number): Promise<b
   if (p.paidAt) return true
   if (!p.bylInvoiceId || !emcBylAccount()) return false
   return (await settleEmcInvoice(p.bylInvoiceId).catch(() => 'unpaid')) === 'paid'
+}
+
+/** Каргоны ачилтын тооцоо (EmcBill) — QPay төлөгдсөн бол «Төлсөн» */
+export async function settleEmcBill(invoiceId: number): Promise<EmcSettle> {
+  const b = await prisma.emcBill.findUnique({ where: { bylInvoiceId: invoiceId } })
+  if (!b) return 'unknown'
+  if (b.paidAt) return 'already'
+  const acc = emcBylAccount()
+  if (!acc) throw new Error('EMC Byl түлхүүр алга')
+  const inv = await getInvoice(invoiceId, acc)
+  if (inv.status !== 'paid') return 'unpaid'
+  if (Math.round(Number(inv.amount)) !== b.payAmount) {
+    console.error('emc bill amount mismatch', invoiceId, inv.amount, b.payAmount)
+    return 'mismatch'
+  }
+  await prisma.emcBill.updateMany({ where: { id: b.id, paidAt: null }, data: { paidAt: new Date(inv.updated_at || Date.now()), paidBy: 'QPay' } })
+  return 'paid'
+}
+
+/** Каргоны админы хуудаснаас давтан шалгах */
+export async function refreshBillPay(billId: number, targetCargoId: number): Promise<boolean> {
+  const b = await prisma.emcBill.findFirst({ where: { id: billId, targetCargoId }, select: { paidAt: true, bylInvoiceId: true } })
+  if (!b) return false
+  if (b.paidAt) return true
+  if (!b.bylInvoiceId || !emcBylAccount()) return false
+  return (await settleEmcBill(b.bylInvoiceId).catch(() => 'unpaid')) === 'paid'
 }

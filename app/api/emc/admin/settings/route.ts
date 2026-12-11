@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     prisma.emcSettings.findUnique({ where: { cargoId: admin.cargoId } }),
     prisma.cargo.findUnique({ where: { id: admin.cargoId }, select: { bankName: true, bankAccountHolder: true, bankAccountNumber: true, bankTransferNote: true } }),
   ])
-  return NextResponse.json({ facebookUrl: s?.facebookUrl ?? '', wechatQrUrl: s?.wechatQrUrl ?? '', ...c })
+  return NextResponse.json({ facebookUrl: s?.facebookUrl ?? '', wechatQrUrl: s?.wechatQrUrl ?? '', rateM3: s?.rateM3 ?? null, rateTon: s?.rateTon ?? null, ...c })
 }
 
 export async function PUT(req: NextRequest) {
@@ -33,6 +33,8 @@ export async function PUT(req: NextRequest) {
   if (facebookUrl && !/^https:\/\/(www\.|m\.)?(facebook\.com|fb\.com|fb\.me)\//i.test(facebookUrl)) {
     return NextResponse.json({ error: 'Facebook холбоос https://facebook.com/… хэлбэртэй байна' }, { status: 400 })
   }
+  const rate = (v: unknown) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? n : null }
+  const rateM3 = rate(b.rateM3), rateTon = rate(b.rateTon)
   let wechatQrUrl: string | null | undefined
   if (b.wechatQr === null) wechatQrUrl = null
   else if (b.wechatQr) {
@@ -43,8 +45,8 @@ export async function PUT(req: NextRequest) {
   await prisma.$transaction([
     prisma.emcSettings.upsert({
       where: { cargoId: admin.cargoId },
-      create: { cargoId: admin.cargoId, facebookUrl, wechatQrUrl: wechatQrUrl ?? null },
-      update: { facebookUrl, ...(wechatQrUrl !== undefined ? { wechatQrUrl } : {}) },
+      create: { cargoId: admin.cargoId, facebookUrl, wechatQrUrl: wechatQrUrl ?? null, rateM3, rateTon },
+      update: { facebookUrl, rateM3, rateTon, ...(wechatQrUrl !== undefined ? { wechatQrUrl } : {}) },
     }),
     prisma.cargo.update({
       where: { id: admin.cargoId },

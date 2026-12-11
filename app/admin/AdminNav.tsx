@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Ticket,
   ClipboardList, PackageOpen, PackageCheck, HandCoins, History, Truck,
   Users, Megaphone, CircleHelp, Settings, Sparkles, ScrollText, SearchCheck,
-  Bell, LogOut, Link2, Check, ShoppingCart, PlayCircle, CalendarClock, Ellipsis, ChevronDown, X, Gift, QrCode, Images,
+  Bell, LogOut, Link2, Check, ShoppingCart, PlayCircle, CalendarClock, Ellipsis, ChevronDown, X, Gift, QrCode, Images, Receipt,
   type LucideIcon,
 } from 'lucide-react'
 import NavLogo from '@/app/components/NavLogo'
@@ -155,7 +155,7 @@ export default function AdminNav({
     { href: '/admin/notify', label: 'Мэдэгдэл', icon: Megaphone, tuck: payEnabled },
   ]
   const more: NavLink[] = [
-    ...(hasGroup ? [{ href: '/admin/users', label: 'Хэрэглэгчид', icon: Users }, { href: '/admin/group-search', label: 'Групп хайлт', icon: SearchCheck }] : []),
+    ...(hasGroup ? [{ href: '/admin/emc-bills', label: 'EMC тооцоо', icon: Receipt }, { href: '/admin/users', label: 'Хэрэглэгчид', icon: Users }, { href: '/admin/group-search', label: 'Групп хайлт', icon: SearchCheck }] : []),
     ...(AI_SUPPORT_ENABLED ? [{ href: '/admin/ai', label: 'AI туслах', icon: Sparkles }] : []),
     { href: '/admin/faq', label: 'FAQ', icon: CircleHelp },
     ...(promoEnabled ? [{ href: '/admin/promo', label: 'Промо код', icon: Ticket }] : []),
@@ -171,6 +171,7 @@ export default function AdminNav({
       { href: "/admin/emc", label: "Ачаа", short: "Ачаа", icon: PackageOpen },
       { href: "/admin/emc/trucks", label: "Машин", short: "Машин", icon: Truck },
       { href: "/admin/emc/customers", label: "Харилцагчид", short: "Харилцагч", icon: Users },
+      { href: "/admin/emc/bills", label: "Тооцоо", short: "Тооцоо", icon: Receipt },
     )
     primaryExtra.splice(0, primaryExtra.length)
     // Тохиргоо: харилцагчийн footer (Facebook, WeChat QR, данс)

@@ -1065,5 +1065,50 @@ model EmcSettings {
   cargoId     Int      @id
   facebookUrl String?
   wechatQrUrl String?
+  // Каргонуудад ачилтын тооцоо: 1 м³ ба 1 тоннын үнэ (₮)
+  rateM3      Int?
+  rateTon     Int?
   updatedAt   DateTime @default(now()) @updatedAt
+}
+
+// emc.aicargo.mn: группийн (9-24, 5-24) каргонуудад Эрээнд ачилт баглаа хийсний тооцоо (₮).
+// Каргоны админ «EMC тооцоо»-ноос харж QPay-ээр (EMC-ийн Byl) төлнө; эсвэл EMC админ гараар «Төлсөн» болгоно
+model EmcBill {
+  id            Int       @id @default(autoincrement())
+  cargoId       Int // EMC карго
+  targetCargoId Int // тооцоо төлөх карго
+  date          String // ачилтын өдөр YYYY-MM-DD (УБ)
+  volumeM3      Decimal?  @db.Decimal(10, 3)
+  weightTon     Decimal?  @db.Decimal(10, 3)
+  rateM3        Int       @default(0)
+  rateTon       Int       @default(0)
+  amountMnt     Int
+  note          String?
+  ledgerPhotos  Json      @default("[]") // тооцоо хөтөлсөн дэвтрийн зураг
+  goodsPhotos   Json      @default("[]") // ачааны тоо харагдах зураг
+  dueAt         DateTime
+  paidAt        DateTime?
+  paidBy        String? // "QPay" | "Гараар · нэр"
+  bylInvoiceId  Int?      @unique
+  payUrl        String?
+  payAmount     Int?
+  payStartedAt  DateTime?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  @@index([cargoId, date])
+  @@index([targetCargoId, paidAt])
+}
+
+// Өдрийн тооцоо дуусгасан: тооцоо үүсээгүй каргонуудыг админ «зөв» гэж баталгаажуулсан
+model EmcDayClose {
+  id       Int      @id @default(autoincrement())
+  cargoId  Int
+  date     String
+  noBill   Json     @default("[]") // тооцоогүй гэж баталгаажуулсан каргоны id-ууд
+  closedBy String?
+  closedAt DateTime @default(now())
+
+  @@unique([cargoId, date])
 }
