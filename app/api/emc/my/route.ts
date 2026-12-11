@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
     user,
     parcels: parcels.map(p => {
       const tr = p.truckId ? t.get(p.truckId) : null
-      return { ...p, no: emcNo(p.seq), truck: tr ? { name: tr.name, loadedAt: tr.loadedAt, arrivedAt: tr.arrivedAt } : null }
+      return { ...p, no: emcNo(p.seq), truck: tr ? { name: tr.name, loadedAt: tr.loadedAt, arrivedAt: tr.arrivedAt, stage: tr.stage, stageAt: tr.stageAt } : null }
     }),
   })
 }

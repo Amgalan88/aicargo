@@ -10,6 +10,7 @@ import ThemeToggle from '@/app/components/ThemeToggle'
 import { usePush } from '@/lib/pwa-client'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import { EmcCard, EmcDayList, EmcDayRow, StatusChips, ViewToggle, EMC_CSS, STATUS, ORDER, mnt, when, type EmcParcelView } from './ui'
+import { EMC_STAGE_LABEL, type EmcStage } from '@/lib/emc-slug'
 
 type Cargo = {
   name: string; logoUrl: string; facebookUrl: string | null; wechatQrUrl: string | null
@@ -46,9 +47,9 @@ export default function EmcClient({ cargo }: { cargo: Cargo }) {
 
   // Замд яваа машин бүр — аль ачаа
   const onRoad = useMemo(() => {
-    const m = new Map<string, { at?: string; nos: string[] }>()
+    const m = new Map<string, { at?: string; stage?: string | null; nos: string[] }>()
     for (const p of parcels) if (p.status === 'LOADED' && p.truck) {
-      const e = m.get(p.truck.name) ?? { at: p.truck.loadedAt, nos: [] }
+      const e = m.get(p.truck.name) ?? { at: p.truck.stageAt ?? p.truck.loadedAt, stage: p.truck.stage, nos: [] }
       e.nos.push(p.no); m.set(p.truck.name, e)
     }
     return [...m]
@@ -97,7 +98,7 @@ export default function EmcClient({ cargo }: { cargo: Cargo }) {
         {onRoad.length > 0 && tab === 'parcels' && (
           <section className="emc-road">
             {onRoad.map(([name, t]) => (
-              <div key={name}><Truck size={15} /><b>{name}</b><span>{t.nos.join(', ')}</span>{t.at && <small>{when(t.at)}</small>}</div>
+              <div key={name}><Truck size={15} /><b>{name}</b><span>{t.nos.join(', ')}</span>{t.stage && <em>{EMC_STAGE_LABEL[t.stage as EmcStage]}</em>}{t.at && <small>{when(t.at)}</small>}</div>
             ))}
           </section>
         )}
@@ -303,7 +304,10 @@ const CSS = `
 .emc-stats button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .emc-road{display:flex;flex-direction:column;gap:.3rem;margin-bottom:.8rem}
 .emc-road div{display:flex;align-items:center;gap:.45rem;padding:.45rem .75rem;border-radius:10px;background:color-mix(in srgb,#3182ce 10%,var(--surface));font-size:.84rem;min-width:0}
-.emc-road div span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.emc-road div b{white-space:nowrap;flex-shrink:0}
+.emc-road div span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.emc-road div em{font-style:normal;font-weight:700;color:#2b6cb0;white-space:nowrap}
+[data-theme="night"] .emc-road div em{color:#90cdf4}
 .emc-road div small{margin-left:auto;color:var(--muted);white-space:nowrap}
 .emc-bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;border-bottom:1px solid var(--border);margin-bottom:.8rem}
 .emc-tabs{display:flex}
@@ -336,5 +340,5 @@ const CSS = `
 .emc-lightbox img{max-width:100%;max-height:100%;border-radius:8px}
 .emc-lightbox button{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
 @media (max-width:760px){.emc-pay{grid-template-columns:1fr}}
-@media (max-width:640px){.emc-who{display:none}}
+@media (max-width:640px){.emc-who{display:none}.emc-road div small{display:none}}
 `

@@ -2,11 +2,12 @@
 // EMC: админ, харилцагч хоёрт нийтлэг — нягт ачааны карт, өдрөөр бүлэглэсэн жагсаалт, шүүлтүүр, харах горим
 import type { ReactNode } from 'react'
 import { LayoutGrid, CalendarDays, Truck } from 'lucide-react'
+import { EMC_STAGES, EMC_STAGE_LABEL, type EmcStage } from '@/lib/emc-slug'
 
 export type EmcParcelView = {
   id: number; no: string; status: string; description: string | null; photos: string[]; weightKg: string | number | null; volumeM3: string | number | null
   priceMnt: number; paidAt: string | null; createdAt: string
-  truck: { name: string; loadedAt?: string; arrivedAt?: string | null } | null
+  truck: { id?: number; name: string; loadedAt?: string; arrivedAt?: string | null; stage?: string | null; stageAt?: string | null } | null
   customer?: { name: string; phone: string } | null
 }
 
@@ -19,6 +20,18 @@ export const ORDER = ['RECEIVED', 'LOADED', 'ARRIVED']
 export const mnt = (n: number) => `₮${n.toLocaleString('en-US')}`
 export const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 export const dayKey = (s: string) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'Asia/Ulaanbaatar' })
+/** Төлөвийн нэр: замд яваа бол гаалийн дэд төлөвтэй («Замд · Хятадын гааль») */
+export function statusText(p: EmcParcelView, short = true): string {
+  const base = STATUS[p.status] ?? STATUS.RECEIVED
+  const st = p.status === 'LOADED' && p.truck?.stage ? EMC_STAGE_LABEL[p.truck.stage as EmcStage] : null
+  return st ? (short ? st : `${base.label} · ${st}`) : (short ? base.short : base.label)
+}
+/** Явц 0..5: хүлээн авсан → ачигдсан → Хятадын гааль → Монголын гааль → гаалиас гарсан → буусан */
+export function progress(p: EmcParcelView): number {
+  if (p.status === 'ARRIVED') return 5
+  if (p.status === 'LOADED') return 1 + (p.truck?.stage ? EMC_STAGES.indexOf(p.truck.stage as EmcStage) + 1 : 0)
+  return 0
+}
 const num = (v: string | number | null, unit: string) => (v != null && v !== '' ? `${Number(v).toLocaleString('en-US')} ${unit}` : null)
 
 /** Шүүлтүүр: нэг мөрөнд багтана, тоо нь баруун дээд буланд */
@@ -46,10 +59,10 @@ export function ViewToggle({ value, onChange }: { value: 'card' | 'day'; onChang
 }
 
 function Steps({ p }: { p: EmcParcelView }) {
-  const at = ORDER.indexOf(p.status)
+  const at = progress(p)
   return (
-    <span className="ec-steps" aria-label={STATUS[p.status]?.label}>
-      {ORDER.map((s, i) => <i key={s} className={i <= at ? 'on' : ''} />)}
+    <span className="ec-steps" aria-label={statusText(p, false)} title={statusText(p, false)}>
+      {[0, 1, 2, 3, 4, 5].map(i => <i key={i} className={i <= at ? 'on' : ''} />)}
     </span>
   )
 }
@@ -58,7 +71,7 @@ function Steps({ p }: { p: EmcParcelView }) {
 export function EmcCard({ p, onPhoto, select, actions }: { p: EmcParcelView; onPhoto?: (u: string) => void; select?: ReactNode; actions?: ReactNode }) {
   const st = STATUS[p.status] ?? STATUS.RECEIVED
   const meta = [num(p.weightKg, 'кг'), num(p.volumeM3, 'м³')].filter(Boolean).join(' · ')
-  const at = p.status === 'ARRIVED' ? p.truck?.arrivedAt : p.status === 'LOADED' ? p.truck?.loadedAt : p.createdAt
+  const at = p.status === 'ARRIVED' ? p.truck?.arrivedAt : p.status === 'LOADED' ? (p.truck?.stageAt ?? p.truck?.loadedAt) : p.createdAt
   return (
     <article className="ec-card">
       <button type="button" className="ec-thumb" onClick={() => p.photos[0] && onPhoto?.(p.photos[0])} disabled={!p.photos[0]} aria-label="Зураг томоор">
@@ -69,7 +82,7 @@ export function EmcCard({ p, onPhoto, select, actions }: { p: EmcParcelView; onP
       <div className="ec-body">
         <div className="ec-top">
           <b className="ec-no">{p.no}</b>
-          <span className={`ec-badge t-${st.tone}`}>{st.short}</span>
+          <span className={`ec-badge t-${st.tone}`}>{statusText(p)}</span>
           <Steps p={p} />
           {select && <span className="ec-sel">{select}</span>}
         </div>
@@ -116,7 +129,7 @@ export function EmcDayRow({ p, onPhoto, trailing }: { p: EmcParcelView; onPhoto?
       </button>
       <b className="ec-no-s">{p.no}</b>
       <span className="ec-day-mid">{p.customer ? <b>{p.customer.name} · </b> : null}{p.description || [num(p.weightKg, 'кг'), num(p.volumeM3, 'м³')].filter(Boolean).join(' · ') || '—'}</span>
-      <span className={`ec-badge t-${st.tone}`}>{st.short}</span>
+      <span className={`ec-badge t-${st.tone}`}>{statusText(p)}</span>
       <b className="ec-day-price">{p.priceMnt ? mnt(p.priceMnt) : '—'}</b>
       {trailing}
     </>
@@ -147,7 +160,7 @@ export const EMC_CSS = `
 .ec-badge.t-done{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
 [data-theme="night"] .ec-badge.t-wait{color:#f6c768}[data-theme="night"] .ec-badge.t-road{color:#90cdf4}
 .ec-steps{display:inline-flex;align-items:center;gap:3px}
-.ec-steps i{width:14px;height:4px;border-radius:2px;background:var(--border)}
+.ec-steps i{width:9px;height:4px;border-radius:2px;background:var(--border)}
 .ec-steps i.on{background:var(--accent)}
 .ec-cust{font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ec-desc{font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

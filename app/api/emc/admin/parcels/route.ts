@@ -26,9 +26,9 @@ export async function GET(req: NextRequest) {
   })
   const [users, trucks] = await Promise.all([
     prisma.user.findMany({ where: { id: { in: [...new Set(parcels.map(p => p.userId))] } }, select: { id: true, name: true, phone: true } }),
-    prisma.emcTruck.findMany({ where: { id: { in: [...new Set(parcels.map(p => p.truckId).filter((x): x is number => !!x))] } }, select: { id: true, name: true, loadedAt: true, arrivedAt: true } }),
+    prisma.emcTruck.findMany({ where: { id: { in: [...new Set(parcels.map(p => p.truckId).filter((x): x is number => !!x))] } }, select: { id: true, name: true, loadedAt: true, arrivedAt: true, stage: true, stageAt: true } }),
   ])
-  const u = new Map(users.map(x => [x.id, x])), t = new Map(trucks.map(x => [x.id, { name: x.name, loadedAt: x.loadedAt, arrivedAt: x.arrivedAt }]))
+  const u = new Map(users.map(x => [x.id, x])), t = new Map(trucks.map(x => [x.id, { id: x.id, name: x.name, loadedAt: x.loadedAt, arrivedAt: x.arrivedAt, stage: x.stage, stageAt: x.stageAt }]))
   return NextResponse.json({ parcels: parcels.map(p => ({ ...p, no: emcNo(p.seq), customer: u.get(p.userId) ?? null, truck: p.truckId ? t.get(p.truckId) ?? null : null })) })
 }
 
