@@ -58,7 +58,7 @@ export async function refreshEmcPay(parcelId: number, userId: number): Promise<b
 /** Каргоны ачилтын тооцоо (EmcBill) — QPay төлөгдсөн бол «Төлсөн» */
 export async function settleEmcBill(invoiceId: number): Promise<EmcSettle> {
   const b = await prisma.emcBill.findUnique({ where: { bylInvoiceId: invoiceId } })
-  if (!b) return 'unknown'
+  if (!b) return settleEmcBillPay(invoiceId)
   if (b.paidAt) return 'already'
   const acc = emcBylAccount()
   if (!acc) throw new Error('EMC Byl түлхүүр алга')
@@ -79,4 +79,34 @@ export async function refreshBillPay(billId: number, targetCargoId: number): Pro
   if (b.paidAt) return true
   if (!b.bylInvoiceId || !emcBylAccount()) return false
   return (await settleEmcBill(b.bylInvoiceId).catch(() => 'unpaid')) === 'paid'
+}
+
+/** «Бүгдийг төлөх» нэхэмжлэх төлөгдвөл тэр үед багтсан бүх тооцоог «Төлсөн» болгоно */
+export async function settleEmcBillPay(invoiceId: number): Promise<EmcSettle> {
+  const pay = await prisma.emcBillPay.findUnique({ where: { bylInvoiceId: invoiceId } })
+  if (!pay) return 'unknown'
+  if (pay.paidAt) return 'already'
+  const acc = emcBylAccount()
+  if (!acc) throw new Error('EMC Byl түлхүүр алга')
+  const inv = await getInvoice(invoiceId, acc)
+  if (inv.status !== 'paid') return 'unpaid'
+  if (Math.round(Number(inv.amount)) !== pay.amountMnt) {
+    console.error('emc bill-pay amount mismatch', invoiceId, inv.amount, pay.amountMnt)
+    return 'mismatch'
+  }
+  const at = new Date(inv.updated_at || Date.now())
+  const ids = (pay.bills as { id: number }[]).map(x => x.id)
+  await prisma.$transaction([
+    prisma.emcBillPay.update({ where: { id: pay.id }, data: { paidAt: at } }),
+    prisma.emcBill.updateMany({ where: { id: { in: ids }, targetCargoId: pay.targetCargoId, paidAt: null }, data: { paidAt: at, paidBy: 'QPay' } }),
+  ])
+  return 'paid'
+}
+
+export async function refreshAllPay(payId: number, targetCargoId: number): Promise<boolean> {
+  const p = await prisma.emcBillPay.findFirst({ where: { id: payId, targetCargoId }, select: { paidAt: true, bylInvoiceId: true } })
+  if (!p) return false
+  if (p.paidAt) return true
+  if (!p.bylInvoiceId || !emcBylAccount()) return false
+  return (await settleEmcBillPay(p.bylInvoiceId).catch(() => 'unpaid')) === 'paid'
 }

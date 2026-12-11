@@ -3,8 +3,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
-import { billStatus, startBillPay } from '@/lib/emc-bill'
-import { refreshBillPay, emcBylAccount } from '@/lib/emc-pay'
+import { billStatus, startBillPay, startAllBillPay } from '@/lib/emc-bill'
+import { refreshBillPay, refreshAllPay, emcBylAccount } from '@/lib/emc-pay'
 
 async function guard(req: NextRequest) {
   const u = await getVerifiedUserFromRequest(req)
@@ -17,6 +17,8 @@ async function guard(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const g = await guard(req); if ('error' in g) return g.error
+  const all = Number(req.nextUrl.searchParams.get('refreshAll'))
+  if (Number.isInteger(all) && all > 0) return NextResponse.json({ paid: await refreshAllPay(all, g.cargoId) })
   const refresh = Number(req.nextUrl.searchParams.get('refresh'))
   if (Number.isInteger(refresh) && refresh > 0) return NextResponse.json({ paid: await refreshBillPay(refresh, g.cargoId) })
   const bills = await prisma.emcBill.findMany({
@@ -30,9 +32,15 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const g = await guard(req); if ('error' in g) return g.error
-  const id = Number((await req.json().catch(() => ({})))?.id)
+  const body = await req.json().catch(() => ({}))
   try {
-    const r = await startBillPay(id, g.cargoId)
+    // «Бүгдийг төлөх» — төлөөгүй бүх тооцоо нэг нэхэмжлэхээр
+    if (body?.all) {
+      const a = await startAllBillPay(g.cargoId)
+      if ('error' in a) return NextResponse.json({ error: a.error }, { status: a.status })
+      return NextResponse.json(a)
+    }
+    const r = await startBillPay(Number(body?.id), g.cargoId)
     if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status })
     return NextResponse.json({ url: r.url })
   } catch (e) {

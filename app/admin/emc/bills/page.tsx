@@ -25,8 +25,10 @@ const FILTERS: [string, string][] = [['all', 'Бүгд'], ['unpaid', 'Төлөө
 
 export default function EmcBills() {
   const [editing, setEditing] = useState<Bill | null>(null)
-  const [data, setData] = useState<{ bills: Bill[]; cargos: Cargo[]; lastRates: Record<number, { rateM3: number; rateKg: number }>; totals: { unpaid: number; unpaidCount: number; overdue: number; overdueCount: number } } | null>(null)
+  const [data, setData] = useState<{ bills: Bill[]; cargos: Cargo[]; lastRates: Record<number, { rateM3: number; rateKg: number }>; byCargo: { cargo: Cargo; count: number; unpaid: number; overdue: number; overdueCount: number }[]; totals: { unpaid: number; unpaidCount: number; overdue: number; overdueCount: number } } | null>(null)
   const [filter, setFilter] = useState('all')
+  const [cargoFilter, setCargoFilter] = useState<Cargo | null>(null)
+  const [showByCargo, setShowByCargo] = useState(false)
   const [day, setDay] = useState<DayState | null>(null)
   const [form, setForm] = useState(false)
   const [closeAsk, setCloseAsk] = useState(false)
@@ -40,7 +42,7 @@ export default function EmcBills() {
   useEffect(() => { load() }, [])
   useEmcLive('admin', load)
 
-  const bills = useMemo(() => (data?.bills ?? []).filter(b => filter === 'all' || b.status === filter), [data, filter])
+  const bills = useMemo(() => (data?.bills ?? []).filter(b => (filter === 'all' || b.status === filter) && (!cargoFilter || b.cargo.id === cargoFilter.id)), [data, filter, cargoFilter])
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: data?.bills.length ?? 0, unpaid: 0, overdue: 0, paid: 0 }
     for (const b of data?.bills ?? []) c[b.status]++
@@ -80,6 +82,26 @@ export default function EmcBills() {
         </div>
       )}
 
+      {data && data.byCargo.length > 0 && (
+        <div className="eb-bycargo">
+          <button type="button" className="eb-bc-toggle" onClick={() => setShowByCargo(v => !v)}>
+            Каргоор · {data.byCargo.length} каргод төлөөгүй тооцоо <span>{showByCargo ? '▲' : '▼'}</span>
+          </button>
+          {showByCargo && (
+            <div className="eb-bc-rows">
+              {data.byCargo.map(r => (
+                <button key={r.cargo.id} type="button" className={cargoFilter?.id === r.cargo.id ? 'on' : ''} onClick={() => { setCargoFilter(r.cargo); setFilter('all') }}>
+                  <span className="n"><b>{r.cargo.name}</b>{r.cargo.group && <em>{r.cargo.group}</em>}</span>
+                  <span className="c">{r.count} тооцоо</span>
+                  <b className="u">{mnt(r.unpaid)}</b>
+                  <span className={`o${r.overdue ? ' bad' : ''}`}>{r.overdue ? `хоцорсон ${mnt(r.overdue)}` : '—'}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {day && (
         <div className={`eb-day${day.closed ? ' done' : ''}`}>
           <CalendarCheck size={18} />
@@ -88,6 +110,10 @@ export default function EmcBills() {
             : <span>Өнөөдөр <b>{day.billedCount}</b> каргод тооцоо гарсан · <b>{day.missing.length}</b> каргод гараагүй</span>}
           <button type="button" className={day.closed ? 'btn-ghost btn-sm' : 'btn btn-sm'} onClick={() => setCloseAsk(true)}>{day.closed ? 'Дахин шалгах' : 'Өдрийн тооцоо дуусгах'}</button>
         </div>
+      )}
+
+      {cargoFilter && (
+        <div className="eb-cf">Карго: <b>{cargoFilter.name}</b><button type="button" onClick={() => setCargoFilter(null)} aria-label="Шүүлтүүр арилгах"><X size={14} /></button></div>
       )}
 
       <div className="eb-chips">
@@ -284,6 +310,17 @@ const CSS = `
 .eb-sum div{display:flex;flex-direction:column;padding:.7rem .9rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
 .eb-sum small{color:var(--muted);font-size:.78rem}.eb-sum b{font-size:1.3rem;font-variant-numeric:tabular-nums}.eb-sum span{color:var(--muted);font-size:.78rem}
 .eb-sum .bad{border-color:var(--danger)}.eb-sum .bad b{color:var(--danger)}
+.eb-bycargo{margin-bottom:.8rem;border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+.eb-bc-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;padding:.65rem .9rem;border:0;background:none;color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.eb-bc-toggle span{color:var(--muted);font-size:.8rem}
+.eb-bc-rows{display:flex;flex-direction:column;border-top:1px solid var(--border)}
+.eb-bc-rows button{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:.8rem;padding:.55rem .9rem;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font:inherit;font-size:.88rem;text-align:left;cursor:pointer}
+.eb-bc-rows button:last-child{border-bottom:0}.eb-bc-rows button.on{background:var(--surface2)}
+.eb-bc-rows .n{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.eb-bc-rows .c{color:var(--muted);font-size:.8rem}
+.eb-bc-rows .u{color:var(--accent);font-variant-numeric:tabular-nums}.eb-bc-rows .o{color:var(--muted);font-size:.8rem;min-width:110px;text-align:right}.eb-bc-rows .o.bad{color:var(--danger);font-weight:700}
+.eb-cf{display:inline-flex;align-items:center;gap:.4rem;margin-bottom:.6rem;padding:.3rem .4rem .3rem .75rem;border-radius:999px;background:var(--surface2);font-size:.86rem}
+.eb-cf button{display:inline-flex;border:0;background:none;color:var(--muted);cursor:pointer}
+@media (max-width:640px){.eb-bc-rows button{grid-template-columns:1fr auto;row-gap:.1rem}.eb-bc-rows .c{display:none}.eb-bc-rows .o{grid-column:1/-1;text-align:left;min-width:0}}
 .eb-day{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.6rem .85rem;margin-bottom:.8rem;border:1px dashed var(--accent);border-radius:12px;background:var(--surface);font-size:.88rem}
 .eb-day span{flex:1;min-width:180px}.eb-day.done{border-style:solid;border-color:var(--green)}.eb-day.done svg{color:var(--green)}
 .eb-chips{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.35rem;margin-bottom:.9rem}
@@ -296,7 +333,7 @@ const CSS = `
 .eb-card.s-overdue{border-color:var(--danger)}
 .eb-card header{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem}
 .eb-card header div{min-width:0}.eb-card header b{font-size:1rem}
-.eb-card em,.eb-picked em,.eb-cargos em{font-style:normal;font-size:.7rem;font-weight:700;color:var(--muted);margin-left:.4rem;padding:.05rem .4rem;border-radius:6px;background:var(--surface2)}
+.eb-card em,.eb-picked em,.eb-cargos em,.eb-bc-rows em{font-style:normal;font-size:.7rem;font-weight:700;color:var(--muted);margin-left:.4rem;padding:.05rem .4rem;border-radius:6px;background:var(--surface2)}
 .eb-badge{flex-shrink:0;padding:.12rem .55rem;border-radius:999px;font-size:.72rem;font-weight:700}
 .eb-badge.s-unpaid{background:color-mix(in srgb,#d69e2e 18%,transparent);color:#975a16}
 .eb-badge.s-overdue{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}

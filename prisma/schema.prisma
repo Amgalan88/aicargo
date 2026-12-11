@@ -1112,3 +1112,17 @@ model EmcDayClose {
 
   @@unique([cargoId, date])
 }
+
+// Каргоны админ «Бүгдийг төлөх» — олон тооцоог нэг QPay нэхэмжлэхээр (EMC-ийн Byl)
+model EmcBillPay {
+  id            Int       @id @default(autoincrement())
+  targetCargoId Int
+  bills         Json // [{ id, amount }] — нэхэмжлэх үүсгэх үеийн тооцоонууд, дүн
+  amountMnt     Int
+  bylInvoiceId  Int?      @unique
+  url           String?
+  paidAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([targetCargoId, createdAt])
+}

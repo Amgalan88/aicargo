@@ -48,3 +48,20 @@ export async function startBillPay(billId: number, targetCargoId: number): Promi
   await prisma.emcBill.update({ where: { id: b.id }, data: { bylInvoiceId: inv.id, payUrl: inv.url, payAmount: b.amountMnt, payStartedAt: new Date() } })
   return { url: inv.url }
 }
+
+/** «Бүгдийг төлөх» — төлөөгүй бүх тооцоог нэг QPay нэхэмжлэхээр. 30 мин дотор ижил тооцоонуудтай бол хуучныг ашиглана */
+export async function startAllBillPay(targetCargoId: number): Promise<{ url: string; payId: number; count: number; amount: number } | { error: string; status: number }> {
+  const acc = emcBylAccount()
+  if (!acc) return { error: 'QPay одоохондоо тохируулагдаагүй. EMC-тэй холбогдоно уу', status: 503 }
+  const open = await prisma.emcBill.findMany({ where: { targetCargoId, paidAt: null }, select: { id: true, amountMnt: true }, orderBy: { id: 'asc' } })
+  if (!open.length) return { error: 'Төлөх тооцоо алга', status: 409 }
+  const snap = open.map(b => ({ id: b.id, amount: b.amountMnt }))
+  const amount = snap.reduce((a, b) => a + b.amount, 0)
+  const recent = await prisma.emcBillPay.findFirst({ where: { targetCargoId, paidAt: null, url: { not: null }, createdAt: { gt: new Date(Date.now() - REUSE_MS) } }, orderBy: { id: 'desc' } })
+  if (recent && JSON.stringify(recent.bills) === JSON.stringify(snap)) return { url: recent.url!, payId: recent.id, count: snap.length, amount }
+  const pay = await prisma.emcBillPay.create({ data: { targetCargoId, bills: snap, amountMnt: amount } })
+  const cargo = await prisma.cargo.findUnique({ where: { id: targetCargoId }, select: { name: true } })
+  const inv = await createInvoice({ amount, description: `EMC ачилт · ${snap.length} тооцоо · ${cargo?.name ?? ''}`, clientReferenceId: `aicargo-emcall-${pay.id}-${Date.now().toString(36)}` }, acc)
+  await prisma.emcBillPay.update({ where: { id: pay.id }, data: { bylInvoiceId: inv.id, url: inv.url } })
+  return { url: inv.url, payId: pay.id, count: snap.length, amount }
+}

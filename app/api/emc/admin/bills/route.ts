@@ -28,18 +28,26 @@ export async function GET(req: NextRequest) {
     ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
     ...(status === 'paid' ? { paidAt: { not: null } } : status === 'unpaid' ? { paidAt: null, dueAt: { gte: now } } : status === 'overdue' ? { paidAt: null, dueAt: { lt: now } } : {}),
   }
-  const [bills, cargos, open, last] = await Promise.all([
+  const [bills, cargos, open, last, perCargo] = await Promise.all([
     prisma.emcBill.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 300 }),
     groupCargos(),
     prisma.emcBill.findMany({ where: { cargoId: admin.cargoId, paidAt: null }, select: { amountMnt: true, dueAt: true } }),
     // Карго бүрт сүүлд хэрэглэсэн үнэ — шинэ тооцоонд автоматаар бөглөнө
     prisma.emcBill.findMany({ where: { cargoId: admin.cargoId }, distinct: ['targetCargoId'], orderBy: { id: 'desc' }, select: { targetCargoId: true, rateM3: true, rateKg: true } }),
+    // Каргоор: төлөөгүй тооцоонууд (хоцорсныг тусад нь)
+    prisma.emcBill.findMany({ where: { cargoId: admin.cargoId, paidAt: null }, select: { targetCargoId: true, amountMnt: true, dueAt: true } }),
   ])
   const names = new Map(cargos.map(c => [c.id, c]))
   const overdue = open.filter(b => b.dueAt < now)
   return NextResponse.json({
     bills: bills.map(b => ({ ...b, status: billStatus(b), cargo: names.get(b.targetCargoId) ?? { id: b.targetCargoId, name: '—', group: '' } })),
     cargos,
+    byCargo: Object.values(perCargo.reduce<Record<number, { cargo: { id: number; name: string; group: string }; count: number; unpaid: number; overdue: number; overdueCount: number }>>((m, b) => {
+      const e = m[b.targetCargoId] ??= { cargo: names.get(b.targetCargoId) ?? { id: b.targetCargoId, name: '—', group: '' }, count: 0, unpaid: 0, overdue: 0, overdueCount: 0 }
+      e.count++; e.unpaid += b.amountMnt
+      if (b.dueAt < now) { e.overdue += b.amountMnt; e.overdueCount++ }
+      return m
+    }, {})).sort((a, b) => b.unpaid - a.unpaid),
     lastRates: Object.fromEntries(last.map(l => [l.targetCargoId, { rateM3: l.rateM3, rateKg: l.rateKg }])),
     totals: { unpaid: open.reduce((a, b) => a + b.amountMnt, 0), unpaidCount: open.length, overdue: overdue.reduce((a, b) => a + b.amountMnt, 0), overdueCount: overdue.length },
   })
