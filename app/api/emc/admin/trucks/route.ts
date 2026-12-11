@@ -8,6 +8,7 @@ export async function GET(req: NextRequest) {
   if (!admin) return NextResponse.json({ error: 'Эрхгүй' }, { status: 403 })
   const trucks = await prisma.emcTruck.findMany({ where: { cargoId: admin.cargoId }, orderBy: { loadedAt: 'desc' }, take: 100 })
   const parcels = await prisma.emcParcel.findMany({ where: { truckId: { in: trucks.map(t => t.id) } }, select: { truckId: true, seq: true } })
+  // stage, stageAt нь trucks-д аль хэдийн орсон
   return NextResponse.json({ trucks: trucks.map(t => ({ ...t, nos: parcels.filter(p => p.truckId === t.id).map(p => emcNo(p.seq)).sort() })) })
 }
 

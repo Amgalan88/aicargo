@@ -8,6 +8,7 @@ import { compressImage, type AttachedImage } from '@/app/admin/assistant/media'
 import AssistantCamera from '@/app/admin/assistant/AssistantCamera'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import { EmcCard, EmcDayList, EmcDayRow, StatusChips, ViewToggle, EMC_CSS, ORDER, type EmcParcelView } from '@/app/emc/ui'
+import { EMC_STAGES, EMC_STAGE_LABEL } from '@/lib/emc-slug'
 
 type Customer = { id: number; name: string; phone: string; active: boolean }
 type Parcel = EmcParcelView & { customer: { name: string; phone: string } | null }
@@ -57,6 +58,24 @@ export default function EmcParcels() {
     if (r.ok) void load(); else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
   }
 
+  // Замд яваа машинууд: гаалийн дэд төлөв, УБ-д буусан
+  const roadTrucks = (() => {
+    const m = new Map<number, { id: number; name: string; stage: string | null; nos: string[] }>()
+    for (const p of all) if (p.status === 'LOADED' && p.truck?.id) {
+      const e = m.get(p.truck.id) ?? { id: p.truck.id, name: p.truck.name, stage: p.truck.stage ?? null, nos: [] }
+      e.nos.push(p.no); m.set(p.truck.id, e)
+    }
+    return [...m.values()]
+  })()
+  async function truckAction(t: { id: number; name: string; nos: string[] }, body: object, ask: string, done: string) {
+    if (!await confirmAsync(ask)) return
+    setBusy('Хадгалж байна…')
+    try {
+      const r = await fetch(`/api/emc/admin/trucks/${t.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      if (r.ok) { toast.success(done); void load() } else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
+    } finally { setBusy('') }
+  }
+
   const toggle = (id: number, on: boolean) => setPicked(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n })
   const select = (p: Parcel) => p.status === 'RECEIVED'
     ? <label className="emc-pick"><input type="checkbox" checked={picked.has(p.id)} onChange={e => toggle(p.id, e.target.checked)} /> Ачих</label>
@@ -80,6 +99,21 @@ export default function EmcParcels() {
       {!customers.length && <p style={{ color: 'var(--muted)' }}>Эхлээд «Харилцагчид» хэсэгт УБ-ын харилцагчаа бүртгэнэ үү.</p>}
 
       <StatusChips value={filter} onChange={v => { setFilter(v); setPicked(new Set()) }} counts={counts} total={all.length} />
+
+      {filter === 'LOADED' && roadTrucks.map(t => (
+        <div key={t.id} className="emc-truck">
+          <div className="emc-truck-h"><Truck size={16} /> <b>{t.name}</b> <span>{t.nos.join(', ')}</span></div>
+          <div className="emc-truck-a">
+            {EMC_STAGES.map(st => (
+              <button key={st} type="button" className={t.stage === st ? 'on' : ''} disabled={t.stage === st}
+                onClick={() => void truckAction(t, { action: 'stage', stage: st }, `«${t.name}» → ${EMC_STAGE_LABEL[st]}?\n${t.nos.join(', ')} ачааны харилцагчдад мэдэгдэл явна.`, `${EMC_STAGE_LABEL[st]} · мэдэгдэл явлаа`)}>
+                {EMC_STAGE_LABEL[st]}
+              </button>
+            ))}
+            <button type="button" className="btn btn-sm" onClick={() => void truckAction(t, { action: 'arrive' }, `«${t.name}» УБ-д буусан уу?\n${t.nos.join(', ')} ачааны харилцагчдад мэдэгдэл явна.`, 'УБ-д буусан · мэдэгдэл явлаа')}>УБ-д буусан</button>
+          </div>
+        </div>
+      ))}
 
       {picked.size > 0 && (
         <div className="emc-loadbar">
@@ -114,6 +148,12 @@ export default function EmcParcels() {
 const ADMIN_CSS = `
 .emc-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.9rem}
 .emc-head .section-title{margin-right:auto!important}
+.emc-truck{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.6rem .8rem;margin-bottom:.6rem;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,#3182ce 7%,var(--surface))}
+.emc-truck-h{display:flex;align-items:center;gap:.4rem;min-width:0}
+.emc-truck-h span{color:var(--muted);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.emc-truck-a{display:flex;gap:.35rem;flex-wrap:wrap}
+.emc-truck-a button:not(.btn){padding:.35rem .65rem;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:.8rem;cursor:pointer}
+.emc-truck-a button.on{background:#2b6cb0;border-color:#2b6cb0;color:#fff;cursor:default}
 .emc-loadbar{position:sticky;top:.5rem;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.6rem .9rem;margin-bottom:.75rem;border:1px solid var(--accent);border-radius:12px;background:var(--surface)}
 .emc-pick{display:inline-flex;align-items:center;gap:.25rem;font-size:.8rem;cursor:pointer;white-space:nowrap}
 .emc-acts{display:inline-flex;align-items:center;gap:.3rem}

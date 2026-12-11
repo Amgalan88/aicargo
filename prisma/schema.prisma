@@ -1051,6 +1051,9 @@ model EmcTruck {
   cargoId   Int
   name      String // улсын дугаар эсвэл нэр
   status    String    @default("LOADED") // LOADED | ARRIVED
+  // Замд яваа үеийн дэд төлөв (админ гараар): CN_CUSTOMS (Хятадын гааль) → MN_CUSTOMS (Монголын гааль) → CLEARED (Гаалиас гарсан)
+  stage     String?
+  stageAt   DateTime?
   loadedAt  DateTime  @default(now())
   arrivedAt DateTime?
 

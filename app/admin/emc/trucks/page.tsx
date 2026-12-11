@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
+import { EMC_STAGES, EMC_STAGE_LABEL, type EmcStage } from '@/lib/emc-slug'
 
-type Truck = { id: number; name: string; status: string; loadedAt: string; arrivedAt: string | null; nos: string[] }
+type Truck = { id: number; name: string; status: string; stage: string | null; loadedAt: string; arrivedAt: string | null; nos: string[] }
 const day = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 export default function EmcTrucks() {
@@ -14,8 +15,15 @@ export default function EmcTrucks() {
 
   async function arrive(t: Truck) {
     if (!await confirmAsync(`«${t.name}» машин УБ-д буусан уу?\n${t.nos.join(', ')} ачааны харилцагчдад мэдэгдэл явна.`)) return
-    const r = await fetch(`/api/emc/admin/trucks/${t.id}`, { method: 'POST' })
+    const r = await fetch(`/api/emc/admin/trucks/${t.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'arrive' }) })
     if (r.ok) { toast.success('УБ-д буусан · харилцагчдад мэдэгдэл явлаа'); void load() }
+    else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
+  }
+
+  async function stage(t: Truck, st: EmcStage) {
+    if (!await confirmAsync(`«${t.name}» → ${EMC_STAGE_LABEL[st]}?\n${t.nos.join(', ')} ачааны харилцагчдад мэдэгдэл явна.`)) return
+    const r = await fetch(`/api/emc/admin/trucks/${t.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stage', stage: st }) })
+    if (r.ok) { toast.success(`${EMC_STAGE_LABEL[st]} · мэдэгдэл явлаа`); void load() }
     else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
   }
 
@@ -32,7 +40,12 @@ export default function EmcTrucks() {
                 <b>🚚 {t.name}</b> <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>· ачигдсан {day(t.loadedAt)}</span>
                 <div style={{ fontSize: '0.88rem' }}>{t.nos.length} ачаа: {t.nos.join(', ')}</div>
               </div>
-              <button type="button" className="btn" onClick={() => void arrive(t)}>УБ-д буусан</button>
+              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {EMC_STAGES.map(st => (
+                  <button key={st} type="button" className={t.stage === st ? 'btn btn-sm' : 'btn-ghost btn-sm'} disabled={t.stage === st} onClick={() => void stage(t, st)}>{EMC_STAGE_LABEL[st]}</button>
+                ))}
+                <button type="button" className="btn btn-sm" onClick={() => void arrive(t)}>УБ-д буусан</button>
+              </div>
             </div>
           ))}
           <h2 style={{ fontSize: '1.05rem', marginTop: '1.5rem' }}>УБ-д буусан ({arrived.length})</h2>
