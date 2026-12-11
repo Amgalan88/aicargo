@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { compressImage } from '@/app/admin/assistant/media'
 
-type Form = { facebookUrl: string; bankName: string; bankAccountHolder: string; bankAccountNumber: string; bankTransferNote: string }
+type Form = { facebookUrl: string; bankName: string; bankAccountHolder: string; bankAccountNumber: string; bankTransferNote: string; rateM3: string; rateTon: string }
 
 export default function EmcSettings() {
   const [f, setF] = useState<Form | null>(null)
@@ -15,7 +15,7 @@ export default function EmcSettings() {
 
   useEffect(() => {
     fetch('/api/emc/admin/settings').then(r => r.json()).then(d => {
-      setF({ facebookUrl: d.facebookUrl ?? '', bankName: d.bankName ?? '', bankAccountHolder: d.bankAccountHolder ?? '', bankAccountNumber: d.bankAccountNumber ?? '', bankTransferNote: d.bankTransferNote ?? '' })
+      setF({ facebookUrl: d.facebookUrl ?? '', bankName: d.bankName ?? '', bankAccountHolder: d.bankAccountHolder ?? '', bankAccountNumber: d.bankAccountNumber ?? '', bankTransferNote: d.bankTransferNote ?? '', rateM3: d.rateM3 ? String(d.rateM3) : '', rateTon: d.rateTon ? String(d.rateTon) : '' })
       setQr(d.wechatQrUrl ?? '')
     }).catch(() => {})
   }, [])
@@ -62,6 +62,12 @@ export default function EmcSettings() {
           <label>Данс эзэмшигч<input className="input" value={f.bankAccountHolder} onChange={set('bankAccountHolder')} /></label>
           <label>Дансны дугаар<input className="input" value={f.bankAccountNumber} onChange={set('bankAccountNumber')} /></label>
           <label>Гүйлгээний утга / тайлбар<textarea className="input" rows={2} value={f.bankTransferNote} onChange={set('bankTransferNote')} placeholder="Ачааны дугаар (#001) бичнэ үү" /></label>
+          <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '0.2rem 0' }} />
+          <b>Каргонуудад ачилтын тооцоо — тариф</b>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+            <label>1 м³ (₮)<input className="input" inputMode="numeric" value={f.rateM3} onChange={set('rateM3')} placeholder="жш 30000" /></label>
+            <label>1 тонн (₮)<input className="input" inputMode="numeric" value={f.rateTon} onChange={set('rateTon')} placeholder="жш 50000" /></label>
+          </div>
           <button className="btn" disabled={busy}>{busy ? '…' : 'Хадгалах'}</button>
         </form>
       )}

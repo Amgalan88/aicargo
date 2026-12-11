@@ -1,0 +1,42 @@
+// Группийн каргоны админ: EMC-ээс ирсэн ачилтын тооцоо. GET — жагсаалт (?refresh=id — QPay төлөгдсөн эсэх);
+// POST { id } — QPay холбоос (EMC-ийн Byl)
+import { NextRequest, NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
+import { billStatus, startBillPay } from '@/lib/emc-bill'
+import { refreshBillPay, emcBylAccount } from '@/lib/emc-pay'
+
+async function guard(req: NextRequest) {
+  const u = await getVerifiedUserFromRequest(req)
+  if (!u) return { error: unauthorized() }
+  if (u.role !== 'ADMIN' || !u.cargoId) return { error: forbidden() }
+  const c = await prisma.cargo.findUnique({ where: { id: u.cargoId }, select: { groupId: true } })
+  if (!c?.groupId) return { error: NextResponse.json({ error: 'Групп байхгүй' }, { status: 403 }) }
+  return { cargoId: u.cargoId }
+}
+
+export async function GET(req: NextRequest) {
+  const g = await guard(req); if ('error' in g) return g.error
+  const refresh = Number(req.nextUrl.searchParams.get('refresh'))
+  if (Number.isInteger(refresh) && refresh > 0) return NextResponse.json({ paid: await refreshBillPay(refresh, g.cargoId) })
+  const bills = await prisma.emcBill.findMany({
+    where: { targetCargoId: g.cargoId }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 200,
+    select: { id: true, date: true, volumeM3: true, weightTon: true, rateM3: true, rateTon: true, amountMnt: true, note: true, ledgerPhotos: true, goodsPhotos: true, dueAt: true, paidAt: true, paidBy: true, createdAt: true },
+  })
+  const rows = bills.map(b => ({ ...b, status: billStatus(b) }))
+  const open = rows.filter(b => b.status !== 'paid')
+  return NextResponse.json({ bills: rows, qpay: !!emcBylAccount(), totals: { unpaid: open.reduce((a, b) => a + b.amountMnt, 0), overdue: open.filter(b => b.status === 'overdue').reduce((a, b) => a + b.amountMnt, 0), openCount: open.length } })
+}
+
+export async function POST(req: NextRequest) {
+  const g = await guard(req); if ('error' in g) return g.error
+  const id = Number((await req.json().catch(() => ({})))?.id)
+  try {
+    const r = await startBillPay(id, g.cargoId)
+    if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status })
+    return NextResponse.json({ url: r.url })
+  } catch (e) {
+    console.error('[emc-bill-pay]', e)
+    return NextResponse.json({ error: 'QPay нэхэмжлэх үүсгэж чадсангүй. Дахин оролдоно уу' }, { status: 502 })
+  }
+}

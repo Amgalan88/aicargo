@@ -1,0 +1,309 @@
+'use client'
+// EMC: группийн (9-24, 5-24) каргонуудад ачилтын тооцоо — м³ / тонноор, дэвтэр ба ачааны зурагтай.
+// Төлөөгүй / хоцорсон (1 хоног) / төлсөн хяналт, гараар «Төлсөн», өдрийн тооцоо дуусгах баталгаажуулалт
+import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { Plus, Trash2, Pencil, CheckCircle2, X, CalendarCheck } from 'lucide-react'
+import { confirmAsync } from '@/app/components/ConfirmDialog'
+import { useEmcLive } from '@/app/emc/useLive'
+import PhotoPicker, { PHOTO_CSS } from '@/app/emc/PhotoPicker'
+import type { AttachedImage } from '@/app/admin/assistant/media'
+
+type Cargo = { id: number; name: string; group: string }
+type Bill = {
+  id: number; date: string; volumeM3: string | null; weightTon: string | null; rateM3: number; rateTon: number; amountMnt: number; note: string | null
+  ledgerPhotos: string[]; goodsPhotos: string[]; dueAt: string; paidAt: string | null; paidBy: string | null; createdBy: string | null
+  status: 'paid' | 'overdue' | 'unpaid'; cargo: Cargo
+}
+type DayState = { date: string; billedCount: number; missing: Cargo[]; closed: { at: string; by: string | null } | null }
+
+const mnt = (n: number) => `₮${n.toLocaleString('en-US')}`
+const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+const ubToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+const STATUS = { unpaid: 'Төлөөгүй', overdue: 'Хоцорсон', paid: 'Төлсөн' } as const
+const FILTERS: [string, string][] = [['all', 'Бүгд'], ['unpaid', 'Төлөөгүй'], ['overdue', 'Хоцорсон'], ['paid', 'Төлсөн']]
+
+export default function EmcBills() {
+  const [data, setData] = useState<{ bills: Bill[]; cargos: Cargo[]; totals: { unpaid: number; unpaidCount: number; overdue: number; overdueCount: number } } | null>(null)
+  const [filter, setFilter] = useState('all')
+  const [day, setDay] = useState<DayState | null>(null)
+  const [form, setForm] = useState(false)
+  const [closeAsk, setCloseAsk] = useState(false)
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [busy, setBusy] = useState('')
+
+  const load = () => {
+    void fetch('/api/emc/admin/bills').then(r => r.json()).then(setData).catch(() => {})
+    void fetch('/api/emc/admin/day-close').then(r => r.json()).then(setDay).catch(() => {})
+  }
+  useEffect(() => { load() }, [])
+  useEmcLive('admin', load)
+
+  const bills = useMemo(() => (data?.bills ?? []).filter(b => filter === 'all' || b.status === filter), [data, filter])
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: data?.bills.length ?? 0, unpaid: 0, overdue: 0, paid: 0 }
+    for (const b of data?.bills ?? []) c[b.status]++
+    return c
+  }, [data])
+
+  async function setPaid(b: Bill, paid: boolean) {
+    if (!await confirmAsync(paid ? `${b.cargo.name} · ${mnt(b.amountMnt)} — төлбөр орсон уу? (гараар)` : `${b.cargo.name} — «Төлсөн»-ийг буцаах уу?`)) return
+    const r = await fetch(`/api/emc/admin/bills/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paid }) })
+    if (r.ok) load(); else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
+  }
+  async function editAmount(b: Bill) {
+    const v = window.prompt(`${b.cargo.name} — дүн (₮):`, String(b.amountMnt))
+    if (v == null) return
+    const r = await fetch(`/api/emc/admin/bills/${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amountMnt: Number(v.replace(/[^\d]/g, '')) }) })
+    if (r.ok) load(); else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
+  }
+  async function remove(b: Bill) {
+    if (!await confirmAsync(`${b.cargo.name} · ${b.date} тооцоог устгах уу?`)) return
+    const r = await fetch(`/api/emc/admin/bills/${b.id}`, { method: 'DELETE' })
+    if (r.ok) load(); else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
+  }
+  async function closeDay() {
+    setBusy('Хадгалж байна…')
+    try {
+      const r = await fetch('/api/emc/admin/day-close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: day?.date }) })
+      if (r.ok) { toast.success('Өнөөдрийн тооцоо дууслаа'); setCloseAsk(false); load() } else toast.error('Алдаа')
+    } finally { setBusy('') }
+  }
+
+  return (
+    <main className="container" style={{ maxWidth: 1120, padding: '1.25rem 1rem 4rem' }}>
+      <style>{CSS + PHOTO_CSS}</style>
+      <div className="eb-head">
+        <h1 className="section-title" style={{ margin: 0 }}>Тооцоо</h1>
+        <button type="button" className="btn" onClick={() => setForm(true)}><Plus size={16} /> Тооцоо оруулах</button>
+      </div>
+
+      {data && (
+        <div className="eb-sum">
+          <div><small>Төлөөгүй</small><b>{mnt(data.totals.unpaid)}</b><span>{data.totals.unpaidCount} тооцоо</span></div>
+          <div className={data.totals.overdueCount ? 'bad' : ''}><small>Хоцорсон</small><b>{mnt(data.totals.overdue)}</b><span>{data.totals.overdueCount} тооцоо</span></div>
+        </div>
+      )}
+
+      {day && (
+        <div className={`eb-day${day.closed ? ' done' : ''}`}>
+          <CalendarCheck size={18} />
+          {day.closed
+            ? <span>Өнөөдрийн тооцоо дууссан · {day.billedCount} каргод тооцоо гарсан · {when(day.closed.at)}{day.closed.by ? ` · ${day.closed.by}` : ''}</span>
+            : <span>Өнөөдөр <b>{day.billedCount}</b> каргод тооцоо гарсан · <b>{day.missing.length}</b> каргод гараагүй</span>}
+          <button type="button" className={day.closed ? 'btn-ghost btn-sm' : 'btn btn-sm'} onClick={() => setCloseAsk(true)}>{day.closed ? 'Дахин шалгах' : 'Өдрийн тооцоо дуусгах'}</button>
+        </div>
+      )}
+
+      <div className="eb-chips">
+        {FILTERS.map(([k, l]) => (
+          <button key={k} type="button" className={`${filter === k ? 'on' : ''}${k === 'overdue' && counts.overdue ? ' bad' : ''}`} onClick={() => setFilter(k)}>{l}{counts[k] > 0 && <sup>{counts[k]}</sup>}</button>
+        ))}
+      </div>
+
+      {!data ? <p className="empty">Ачаалж байна…</p> : !bills.length ? <p className="empty">Тооцоо алга</p> : (
+        <div className="eb-grid">
+          {bills.map(b => (
+            <article key={b.id} className={`eb-card s-${b.status}`}>
+              <header>
+                <div><b>{b.cargo.name}</b>{b.cargo.group && <em>{b.cargo.group}</em>}</div>
+                <span className={`eb-badge s-${b.status}`}>{STATUS[b.status]}</span>
+              </header>
+              <div className="eb-meta">
+                <span>{b.date.replace(/-/g, '.')}</span>
+                {b.volumeM3 && <span>{Number(b.volumeM3)} м³{b.rateM3 ? ` × ${mnt(b.rateM3)}` : ''}</span>}
+                {b.weightTon && <span>{Number(b.weightTon)} т{b.rateTon ? ` × ${mnt(b.rateTon)}` : ''}</span>}
+              </div>
+              {b.note && <div className="eb-note">{b.note}</div>}
+              {(b.ledgerPhotos.length > 0 || b.goodsPhotos.length > 0) && (
+                <div className="eb-photos">
+                  {[...b.ledgerPhotos.map(u => [u, 'Дэвтэр']), ...b.goodsPhotos.map(u => [u, 'Ачаа'])].map(([u, l]) => (
+                    <button key={u} type="button" onClick={() => setPhoto(u)} aria-label={l}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={u} alt={l} loading="lazy" /><i>{l}</i>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <footer>
+                <b className="eb-amt">{mnt(b.amountMnt)}</b>
+                <span className="eb-act">
+                  {b.paidAt
+                    ? <span className="eb-paid" title={b.paidBy ?? ''}><CheckCircle2 size={14} /> {b.paidBy === 'QPay' ? 'QPay' : 'Гараар'} · {when(b.paidAt)}{b.paidBy !== 'QPay' && <button type="button" onClick={() => void setPaid(b, false)}>Буцаах</button>}</span>
+                    : <>
+                        <small>{b.status === 'overdue' ? 'Хугацаа хэтэрсэн' : `Хугацаа ${when(b.dueAt)}`}</small>
+                        <button type="button" className="btn btn-sm" onClick={() => void setPaid(b, true)}>Төлсөн</button>
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => void editAmount(b)} aria-label="Дүн засах"><Pencil size={13} /></button>
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => void remove(b)} aria-label="Устгах"><Trash2 size={13} /></button>
+                      </>}
+                </span>
+              </footer>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {form && data && <BillForm cargos={data.cargos} onClose={() => setForm(false)} onSaved={() => { setForm(false); load() }} setBusy={setBusy} />}
+
+      {closeAsk && day && (
+        <div className="eb-modal" role="dialog" aria-modal="true">
+          <div className="card">
+            <b style={{ fontSize: '1.05rem' }}>Өдрийн тооцоо дуусгах · {day.date.replace(/-/g, '.')}</b>
+            <p style={{ margin: 0 }}>{day.billedCount} каргод тооцоо гарсан.</p>
+            {day.missing.length > 0 ? (
+              <>
+                <p style={{ margin: 0 }}>Эдгээр <b>{day.missing.length}</b> каргод өнөөдөр тооцоо <b>үүсээгүй</b> байна. Зөв үү?</p>
+                <div className="eb-missing">
+                  {['9-24', '5-24'].map(g => {
+                    const list = day.missing.filter(c => c.group === g)
+                    return list.length ? <div key={g}><small>{g} агуулах</small><p>{list.map(c => c.name).join(' · ')}</p></div> : null
+                  })}
+                  {day.missing.some(c => c.group !== '9-24' && c.group !== '5-24') && <p>{day.missing.filter(c => c.group !== '9-24' && c.group !== '5-24').map(c => c.name).join(' · ')}</p>}
+                </div>
+              </>
+            ) : <p style={{ margin: 0 }}>Бүх каргод тооцоо гарсан.</p>}
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <button type="button" className="btn-ghost" onClick={() => setCloseAsk(false)}>Болих — тооцоо нэмэх</button>
+              <button type="button" className="btn" onClick={() => void closeDay()}>Зөв, дуусгах</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {photo && (
+        <div className="eb-modal dark" onClick={() => setPhoto(null)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="" style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 8 }} />
+        </div>
+      )}
+      {busy && <div className="eb-modal" style={{ color: '#fff', fontWeight: 700, fontSize: '1.1rem' }}>{busy}</div>}
+    </main>
+  )
+}
+
+function BillForm({ cargos, onClose, onSaved, setBusy }: { cargos: Cargo[]; onClose: () => void; onSaved: () => void; setBusy: (s: string) => void }) {
+  const [q, setQ] = useState('')
+  const [cargoId, setCargoId] = useState<number | null>(null)
+  const [date, setDate] = useState(ubToday())
+  const [m3, setM3] = useState('')
+  const [ton, setTon] = useState('')
+  const [rateM3, setRateM3] = useState('')
+  const [rateTon, setRateTon] = useState('')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const [ledger, setLedger] = useState<AttachedImage[]>([])
+  const [goods, setGoods] = useState<AttachedImage[]>([])
+
+  useEffect(() => {
+    fetch('/api/emc/admin/settings').then(r => r.json()).then(d => { if (d.rateM3) setRateM3(String(d.rateM3)); if (d.rateTon) setRateTon(String(d.rateTon)) }).catch(() => {})
+  }, [])
+
+  const n = (v: string) => Number(v.replace(',', '.')) || 0
+  const calc = Math.round(n(m3) * n(rateM3) + n(ton) * n(rateTon))
+  const total = amount ? Number(amount.replace(/[^\d]/g, '')) : calc
+  const shown = cargos.filter(c => !q.trim() || c.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const picked = cargos.find(c => c.id === cargoId)
+
+  async function save() {
+    if (!cargoId) { toast.error('Каргогоо сонгоно уу'); return }
+    if (!total) { toast.error('м³ / тонн, үнээ оруулна уу'); return }
+    setBusy('Хадгалж байна…')
+    try {
+      const r = await fetch('/api/emc/admin/bills', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetCargoId: cargoId, date, volumeM3: m3, weightTon: ton, rateM3: n(rateM3), rateTon: n(rateTon), amountMnt: amount ? total : '', note,
+          ledgerImages: ledger.map(i => ({ mediaType: i.mediaType, data: i.data })), goodsImages: goods.map(i => ({ mediaType: i.mediaType, data: i.data })) }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (r.ok) { toast.success(`${picked?.name} · ${mnt(total)} — каргод мэдэгдэл явлаа`); onSaved() } else toast.error(j.error || 'Алдаа')
+    } catch { toast.error('Холболтын алдаа') } finally { setBusy('') }
+  }
+
+  return (
+    <div className="eb-modal" role="dialog" aria-modal="true">
+      <div className="card eb-form">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <b style={{ fontSize: '1.1rem' }}>Ачилтын тооцоо</b>
+          <button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="Хаах"><X size={16} /></button>
+        </div>
+        {picked ? (
+          <div className="eb-picked"><b>{picked.name}</b>{picked.group && <em>{picked.group}</em>}<button type="button" onClick={() => setCargoId(null)}>Солих</button></div>
+        ) : (
+          <div>
+            <input className="input" placeholder="Карго хайх…" value={q} onChange={e => setQ(e.target.value)} autoFocus />
+            <div className="eb-cargos">
+              {shown.map(c => <button key={c.id} type="button" onClick={() => setCargoId(c.id)}>{c.name}<em>{c.group}</em></button>)}
+              {!shown.length && <small style={{ color: 'var(--muted)', padding: '0.5rem' }}>Олдсонгүй</small>}
+            </div>
+          </div>
+        )}
+        <label>Ачилтын өдөр<input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+        <div className="eb-2">
+          <label>Эзлэхүүн (м³)<input className="input" inputMode="decimal" value={m3} onChange={e => setM3(e.target.value)} /></label>
+          <label>1 м³ үнэ (₮)<input className="input" inputMode="numeric" value={rateM3} onChange={e => setRateM3(e.target.value)} /></label>
+          <label>Жингээр (тонн)<input className="input" inputMode="decimal" value={ton} onChange={e => setTon(e.target.value)} placeholder="байхгүй бол хоосон" /></label>
+          <label>1 тонн үнэ (₮)<input className="input" inputMode="numeric" value={rateTon} onChange={e => setRateTon(e.target.value)} /></label>
+        </div>
+        <div className="eb-total">
+          <span>Нийт</span><b>{mnt(total)}</b>
+          <input className="input" inputMode="numeric" placeholder="Гараар засах" value={amount} onChange={e => setAmount(e.target.value)} />
+        </div>
+        <label>Тайлбар<input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="жш 32 хайрцаг" /></label>
+        <PhotoPicker label="Тооцоо хөтөлсөн дэвтрийн зураг" value={ledger} onChange={setLedger} />
+        <PhotoPicker label="Ачааны тоо харагдах зураг" value={goods} onChange={setGoods} />
+        <button type="button" className="btn" onClick={() => void save()}>Хадгалах · каргод илгээх</button>
+      </div>
+    </div>
+  )
+}
+
+const CSS = `
+.eb-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.9rem}
+.eb-sum{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.8rem}
+.eb-sum div{display:flex;flex-direction:column;padding:.7rem .9rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.eb-sum small{color:var(--muted);font-size:.78rem}.eb-sum b{font-size:1.3rem;font-variant-numeric:tabular-nums}.eb-sum span{color:var(--muted);font-size:.78rem}
+.eb-sum .bad{border-color:var(--danger)}.eb-sum .bad b{color:var(--danger)}
+.eb-day{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.6rem .85rem;margin-bottom:.8rem;border:1px dashed var(--accent);border-radius:12px;background:var(--surface);font-size:.88rem}
+.eb-day span{flex:1;min-width:180px}.eb-day.done{border-style:solid;border-color:var(--green)}.eb-day.done svg{color:var(--green)}
+.eb-chips{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.35rem;margin-bottom:.9rem}
+.eb-chips button{position:relative;padding:.5rem .25rem;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:.84rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.eb-chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.eb-chips sup{position:absolute;top:-7px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--text);color:var(--bg);font-size:.66rem;line-height:18px;font-weight:800}
+.eb-chips button.bad sup{background:var(--danger);color:#fff}
+.eb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:.7rem}
+.eb-card{display:flex;flex-direction:column;gap:.45rem;padding:.8rem;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+.eb-card.s-overdue{border-color:var(--danger)}
+.eb-card header{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem}
+.eb-card header div{min-width:0}.eb-card header b{font-size:1rem}
+.eb-card em,.eb-picked em,.eb-cargos em{font-style:normal;font-size:.7rem;font-weight:700;color:var(--muted);margin-left:.4rem;padding:.05rem .4rem;border-radius:6px;background:var(--surface2)}
+.eb-badge{flex-shrink:0;padding:.12rem .55rem;border-radius:999px;font-size:.72rem;font-weight:700}
+.eb-badge.s-unpaid{background:color-mix(in srgb,#d69e2e 18%,transparent);color:#975a16}
+.eb-badge.s-overdue{background:color-mix(in srgb,var(--danger) 16%,transparent);color:var(--danger)}
+.eb-badge.s-paid{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.eb-meta{display:flex;flex-wrap:wrap;gap:.15rem .8rem;color:var(--muted);font-size:.84rem}
+.eb-note{font-size:.88rem}
+.eb-photos{display:flex;gap:.35rem;overflow-x:auto}
+.eb-photos button{position:relative;flex-shrink:0;width:64px;height:64px;padding:0;border:0;border-radius:8px;overflow:hidden;cursor:zoom-in;background:var(--surface2)}
+.eb-photos img{width:100%;height:100%;object-fit:cover;display:block}
+.eb-photos i{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:.62rem;text-align:center}
+.eb-card footer{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:.55rem;margin-top:auto}
+.eb-amt{font-size:1.15rem;color:var(--accent)}
+.eb-act{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.eb-act small{color:var(--muted);font-size:.74rem}
+.eb-paid{display:inline-flex;align-items:center;gap:.25rem;color:var(--green);font-weight:700;font-size:.8rem}
+.eb-paid button{border:0;background:none;color:var(--muted);font:inherit;font-size:.75rem;text-decoration:underline;cursor:pointer}
+.eb-modal{position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto}
+.eb-modal.dark{background:rgba(0,0,0,.88);align-items:center}
+.eb-modal > .card{width:100%;max-width:520px;display:flex;flex-direction:column;gap:.65rem;margin-top:2rem;padding:1rem 1.1rem}
+.eb-form label{display:flex;flex-direction:column;gap:.2rem;font-size:.88rem}
+.eb-2{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.eb-total{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border-radius:10px;background:var(--surface2)}
+.eb-total b{font-size:1.25rem;color:var(--accent);flex:1}.eb-total .input{max-width:140px}
+.eb-picked{display:flex;align-items:center;gap:.3rem;padding:.55rem .7rem;border:1px solid var(--accent);border-radius:10px}
+.eb-picked button{margin-left:auto;border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+.eb-cargos{display:flex;flex-direction:column;max-height:220px;overflow-y:auto;margin-top:.35rem;border:1px solid var(--border);border-radius:10px}
+.eb-cargos button{display:flex;align-items:center;justify-content:space-between;padding:.55rem .7rem;border:0;border-bottom:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.eb-missing{max-height:260px;overflow-y:auto;padding:.5rem .7rem;border-radius:10px;background:var(--surface2);font-size:.86rem}
+.eb-missing small{color:var(--muted);font-weight:700}.eb-missing p{margin:.15rem 0 .5rem}
+@media (max-width:640px){.eb-grid{grid-template-columns:1fr}.eb-2{grid-template-columns:1fr 1fr}}
+`

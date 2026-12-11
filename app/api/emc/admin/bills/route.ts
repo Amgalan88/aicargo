@@ -1,0 +1,74 @@
+// EMC админ: группийн каргонуудад ачилтын тооцоо. GET ?status=unpaid|overdue|paid|all&date= ; POST — шинэ тооцоо
+import { NextRequest, NextResponse } from 'next/server'
+import { v2 as cloudinary } from 'cloudinary'
+import { prisma } from '@/lib/prisma'
+import { emcAdmin } from '@/lib/emc'
+import { validImage } from '@/lib/label-read'
+import { BILL_DUE_MS, billStatus, groupCargos, notifyCargoAdmins, ubToday } from '@/lib/emc-bill'
+
+export const maxDuration = 60
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+})
+
+const num = (v: unknown) => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null }
+const mnt = (n: number) => `₮${n.toLocaleString('en-US')}`
+
+export async function GET(req: NextRequest) {
+  const admin = await emcAdmin(req)
+  if (!admin) return NextResponse.json({ error: 'Эрхгүй' }, { status: 403 })
+  const status = req.nextUrl.searchParams.get('status') || 'all'
+  const date = req.nextUrl.searchParams.get('date')
+  const now = new Date()
+  const where = {
+    cargoId: admin.cargoId,
+    ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
+    ...(status === 'paid' ? { paidAt: { not: null } } : status === 'unpaid' ? { paidAt: null, dueAt: { gte: now } } : status === 'overdue' ? { paidAt: null, dueAt: { lt: now } } : {}),
+  }
+  const [bills, cargos, open] = await Promise.all([
+    prisma.emcBill.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 300 }),
+    groupCargos(),
+    prisma.emcBill.findMany({ where: { cargoId: admin.cargoId, paidAt: null }, select: { amountMnt: true, dueAt: true } }),
+  ])
+  const names = new Map(cargos.map(c => [c.id, c]))
+  const overdue = open.filter(b => b.dueAt < now)
+  return NextResponse.json({
+    bills: bills.map(b => ({ ...b, status: billStatus(b), cargo: names.get(b.targetCargoId) ?? { id: b.targetCargoId, name: '—', group: '' } })),
+    cargos,
+    totals: { unpaid: open.reduce((a, b) => a + b.amountMnt, 0), unpaidCount: open.length, overdue: overdue.reduce((a, b) => a + b.amountMnt, 0), overdueCount: overdue.length },
+  })
+}
+
+export async function POST(req: NextRequest) {
+  const admin = await emcAdmin(req)
+  if (!admin) return NextResponse.json({ error: 'Эрхгүй' }, { status: 403 })
+  const b = await req.json().catch(() => ({}))
+  const target = Number(b?.targetCargoId)
+  const cargo = Number.isInteger(target) ? await prisma.cargo.findFirst({ where: { id: target, groupId: { not: null } }, select: { id: true, name: true } }) : null
+  if (!cargo) return NextResponse.json({ error: 'Каргогоо сонгоно уу' }, { status: 400 })
+  const date = typeof b?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : ubToday()
+  const volumeM3 = num(b?.volumeM3), weightTon = num(b?.weightTon)
+  const rateM3 = Math.max(0, Math.round(Number(b?.rateM3) || 0)), rateTon = Math.max(0, Math.round(Number(b?.rateTon) || 0))
+  const calc = Math.round((volumeM3 ?? 0) * rateM3 + (weightTon ?? 0) * rateTon)
+  const amountMnt = b?.amountMnt != null && b.amountMnt !== '' ? Math.round(Number(b.amountMnt)) : calc
+  if (!Number.isFinite(amountMnt) || amountMnt <= 0 || amountMnt > 2_000_000_000) return NextResponse.json({ error: 'Дүн буруу — м³ / тонн, үнээ шалгана уу' }, { status: 400 })
+  const ledger = (Array.isArray(b?.ledgerImages) ? b.ledgerImages : []).map(validImage).filter(Boolean).slice(0, 6)
+  const goods = (Array.isArray(b?.goodsImages) ? b.goodsImages : []).map(validImage).filter(Boolean).slice(0, 6)
+  const up = (imgs: { mediaType: string; data: string }[], kind: string) => Promise.all(imgs.map(i =>
+    cloudinary.uploader.upload(`data:${i.mediaType};base64,${i.data}`, { folder: `emc/${admin.cargoId}/bills/${kind}` }).then(r => r.secure_url)))
+  const [ledgerPhotos, goodsPhotos] = await Promise.all([up(ledger, 'ledger'), up(goods, 'goods')])
+  const actor = await prisma.user.findUnique({ where: { id: admin.userId }, select: { name: true } })
+  const bill = await prisma.emcBill.create({
+    data: {
+      cargoId: admin.cargoId, targetCargoId: cargo.id, date, volumeM3, weightTon, rateM3, rateTon, amountMnt,
+      note: String(b?.note ?? '').trim().slice(0, 500) || null, ledgerPhotos, goodsPhotos,
+      dueAt: new Date(Date.now() + BILL_DUE_MS), createdBy: actor?.name ?? null,
+    },
+  })
+  const parts = [volumeM3 ? `${volumeM3} м³` : null, weightTon ? `${weightTon} тонн` : null].filter(Boolean).join(' + ')
+  await notifyCargoAdmins(cargo.id, `EMC ачилтын тооцоо · ${mnt(amountMnt)}`, `${date} ачилт${parts ? ` (${parts})` : ''} — 24 цагийн дотор төлнө үү`)
+  return NextResponse.json({ ok: true, id: bill.id })
+}
