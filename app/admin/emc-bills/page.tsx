@@ -15,7 +15,7 @@ const STATUS = { unpaid: 'Төлөөгүй', overdue: 'Хоцорсон', paid: 
 export default function CargoEmcBills() {
   const [data, setData] = useState<{ bills: Bill[]; qpay: boolean; totals: { unpaid: number; overdue: number; openCount: number } } | null>(null)
   const [error, setError] = useState('')
-  const [pay, setPay] = useState<Bill | null>(null)
+  const [pay, setPay] = useState<Bill | 'all' | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)
 
   const load = () => fetch('/api/admin/emc-bills').then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error); setData(j) }).catch(e => setError(e.message || 'Алдаа'))
@@ -71,6 +71,9 @@ export default function CargoEmcBills() {
           <div className={data.totals.overdue ? 'bad' : ''}><small>Хоцорсон</small><b>{mnt(data.totals.overdue)}</b></div>
         </div>
       )}
+      {data?.qpay && open.length > 1 && (
+        <button type="button" className="btn cb-all" onClick={() => setPay('all')}><span>Бүгдийг нэг дор төлөх · {mnt(data.totals.unpaid)}</span><small>{open.length} тооцоо · нэг QPay</small></button>
+      )}
       {data && !data.qpay && open.length > 0 && <p className="cb-info">QPay хараахан холбогдоогүй — EMC-ийн дансанд шилжүүлээд мэдэгдэнэ үү.</p>}
       {!data && !error ? <p className="empty">Ачаалж байна…</p> : data && !data.bills.length ? <p className="empty">Одоогоор тооцоо алга.</p> : data && (
         <>
@@ -89,35 +92,38 @@ export default function CargoEmcBills() {
   )
 }
 
-function PayModal({ b, onClose, onPaid }: { b: Bill; onClose: () => void; onPaid: () => void }) {
-  const [st, setSt] = useState<{ url?: string; error?: string } | null>(null)
+// b === 'all' — төлөөгүй бүх тооцоо нэг QPay нэхэмжлэхээр
+function PayModal({ b, onClose, onPaid }: { b: Bill | 'all'; onClose: () => void; onPaid: () => void }) {
+  const all = b === 'all'
+  const key = all ? 'all' : b.id
+  const [st, setSt] = useState<{ url?: string; error?: string; payId?: number; count?: number; amount?: number } | null>(null)
   const paidRef = useRef(onPaid)
   paidRef.current = onPaid
   useEffect(() => {
     let dead = false
-    fetch('/api/admin/emc-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.id }) })
+    fetch('/api/admin/emc-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all ? { all: true } : { id: (b as Bill).id }) })
       .then(async r => { const j = await r.json().catch(() => ({})); if (!dead) setSt(r.ok ? j : { error: j.error || 'Алдаа' }) })
       .catch(() => { if (!dead) setSt({ error: 'Холболтын алдаа' }) })
     return () => { dead = true }
-  }, [b.id])
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!st?.url) return
     let stop = false
     const tick = async () => {
-      const r = await fetch(`/api/admin/emc-bills?refresh=${b.id}`).then(x => x.json()).catch(() => null)
+      const r = await fetch(all ? `/api/admin/emc-bills?refreshAll=${st.payId}` : `/api/admin/emc-bills?refresh=${(b as Bill).id}`).then(x => x.json()).catch(() => null)
       if (stop) return
       if (r?.paid) { toast.success('Төлөгдлөө'); paidRef.current(); return }
       setTimeout(tick, 4000)
     }
     const t = setTimeout(tick, 4000)
     return () => { stop = true; clearTimeout(t) }
-  }, [st?.url, b.id])
+  }, [st?.url, st?.payId, key]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="cb-modal" role="dialog" aria-modal="true">
       <div className="card" style={{ width: '100%', maxWidth: 360, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="Хаах"><X size={16} /></button></div>
-        <b>EMC ачилт · {b.date.replace(/-/g, '.')}</b>
-        <div style={{ fontSize: '1.8rem', fontWeight: 800 }}>{mnt(b.amountMnt)}</div>
+        <b>{all ? `EMC ачилт · ${st?.count ?? '…'} тооцоо нэг дор` : `EMC ачилт · ${(b as Bill).date.replace(/-/g, '.')}`}</b>
+        <div style={{ fontSize: '1.8rem', fontWeight: 800 }}>{all ? (st?.amount != null ? mnt(st.amount) : '…') : mnt((b as Bill).amountMnt)}</div>
         {!st ? <p className="empty">Нэхэмжлэх үүсгэж байна…</p> : st.error ? <p className="msg-error">{st.error}</p> : (
           <>
             <a className="btn" href={st.url} target="_blank" rel="noreferrer">QPay-ээр төлөх</a>
@@ -134,6 +140,8 @@ const CSS = `
 .cb-sum div{display:flex;flex-direction:column;padding:.7rem .9rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
 .cb-sum small,.cb-sum span{color:var(--muted);font-size:.78rem}.cb-sum b{font-size:1.3rem}
 .cb-sum .bad{border-color:var(--danger)}.cb-sum .bad b{color:var(--danger)}
+.cb-all{width:100%;padding:.7rem .8rem;font-size:1rem;margin-bottom:.6rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;white-space:normal;line-height:1.25}
+.cb-all small{font-size:.78rem;font-weight:500;opacity:.9}
 .cb-info{padding:.6rem .8rem;border-radius:10px;background:var(--surface2);font-size:.88rem}
 .cb-h{font-size:1rem;margin:1rem 0 .5rem}
 .cb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.7rem}
