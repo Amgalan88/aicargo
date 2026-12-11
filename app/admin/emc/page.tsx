@@ -1,6 +1,7 @@
 'use client'
 // EMC (emc.aicargo.mn): Эрээний агуулахад хүлээн авсан том багц ачаа — зураг, жин, м³, төлбөр.
 // Хүлээж буйг сонгож нэг машинд ачна. Трак кодгүй, #001 … дугаартай.
+import { useEmcLive } from '@/app/emc/useLive'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Camera, Plus, Truck, Trash2, X, CheckCircle2, Pencil } from 'lucide-react'
@@ -25,6 +26,8 @@ export default function EmcParcels() {
 
   const load = () => fetch('/api/emc/admin/parcels').then(r => r.json()).then(j => setParcels(j.parcels ?? [])).catch(() => setParcels([]))
   useEffect(() => { void load() }, [])
+  // Нөгөө талын өөрчлөлт refresh-гүйгээр хэдэн секундэд харагдана
+  useEmcLive('admin', () => { void load() })
   useEffect(() => { fetch('/api/emc/admin/customers').then(r => r.json()).then(j => setCustomers(j.customers ?? [])).catch(() => {}) }, [])
   useEffect(() => { try { const v = localStorage.getItem('emc-admin-view'); if (v === 'day' || v === 'card') setView(v) } catch {} }, [])
   const pickView = (v: 'card' | 'day') => { setView(v); try { localStorage.setItem('emc-admin-view', v) } catch {} }
