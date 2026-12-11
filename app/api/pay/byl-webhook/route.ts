@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { cargoBylAccount, verifySignature } from '@/lib/byl'
 import { settleCustomerInvoice } from '@/lib/customer-pay'
+import { settleEmcInvoice } from '@/lib/emc-pay'
+import { EMC_SLUG } from '@/lib/emc-slug'
 
 // Каргоны өөрийн Byl төслийн webhook: хэрэглэгчийн төлбөр ормогц ачааг олгоно.
 // Аль каргоных болохыг хаягаас (darkhan.aicargo.mn) мэдэж, тэр каргоны нууц түлхүүрээр гарын үсгийг шалгана.
@@ -18,6 +20,8 @@ export async function POST(req: NextRequest) {
   if (ev.type !== 'invoice.paid' || !Number.isInteger(invoiceId)) return NextResponse.json({ ok: true, ignored: ev.type ?? null })
 
   try {
+    // emc.aicargo.mn — том багц ачааны төлбөр (EmcParcel)
+    if (slug === EMC_SLUG) return NextResponse.json({ ok: true, result: await settleEmcInvoice(invoiceId) })
     const p = await prisma.customerPayment.findUnique({ where: { bylInvoiceId: invoiceId }, select: { cargoId: true } })
     const cargo = p && await prisma.cargo.findUnique({ where: { id: p.cargoId }, select: { slug: true } })
     if (cargo?.slug !== slug) return NextResponse.json({ ok: true, result: 'unknown' })

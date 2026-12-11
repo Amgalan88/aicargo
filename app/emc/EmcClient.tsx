@@ -1,7 +1,7 @@
 'use client'
 // emc.aicargo.mn харилцагч: ачааны явц, зураг, жин, м³, машин, төлбөр (хүлээгдэж буй, төлсөн түүх).
 // Карт / Өдрөөр харах, өдөр / шөнө / нүд ээлтэй горим. Footer: Facebook, WeChat QR, данс (админы тохиргооноос)
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { Bell, LogOut, Truck, Package, Receipt, CheckCircle2, X, Copy, MessageCircle, Landmark } from 'lucide-react'
@@ -143,7 +143,7 @@ export default function EmcClient({ cargo }: { cargo: Cargo }) {
 
       <EmcFooter cargo={cargo} />
 
-      {pay && <MockPay p={pay} onClose={() => setPay(null)} onPaid={() => { setPay(null); void load() }} />}
+      {pay && <PayModal p={pay} onClose={() => setPay(null)} onPaid={() => { setPay(null); void load() }} />}
       {photo && (
         <div className="emc-lightbox" onClick={() => setPhoto(null)}>
           <button type="button" aria-label="Хаах"><X size={22} /></button>
@@ -188,26 +188,66 @@ function FbIcon() {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.8c0-.9.3-1.5 1.6-1.5h1.7V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4.1 1.5-4.1 4.2v2.3H7.6V14h2.7v8h3.2z" /></svg>
 }
 
-// ТУРШИЛТЫН QPay — бодит мөнгө авахгүй. Byl холбогдмогц жинхэнэ нэхэмжлэх, банкны апп руу шилжүүлнэ
-function MockPay({ p, onClose, onPaid }: { p: EmcParcelView; onClose: () => void; onPaid: () => void }) {
+// Төлбөр: Byl тохируулсан бол жинхэнэ QPay нэхэмжлэх (холбоос нээгээд төлөгдөхийг хүлээнэ), үгүй бол ТУРШИЛТ
+function PayModal({ p, onClose, onPaid }: { p: EmcParcelView; onClose: () => void; onPaid: () => void }) {
+  const [state, setState] = useState<{ url?: string; mock?: boolean; error?: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  async function confirm() {
+  // Эцэг компонент дахин зурагдахад polling дахин эхлэхгүй
+  const paidRef = useRef(onPaid)
+  paidRef.current = onPaid
+
+  useEffect(() => {
+    let dead = false
+    fetch('/api/emc/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id }) })
+      .then(async r => { const j = await r.json().catch(() => ({})); if (!dead) setState(r.ok ? j : { error: j.error || 'Алдаа' }) })
+      .catch(() => { if (!dead) setState({ error: 'Холболтын алдаа' }) })
+    return () => { dead = true }
+  }, [p.id])
+
+  // Жинхэнэ QPay: төлөгдсөн эсэхийг 4 секунд тутам шалгана (банкны аппаас буцаж ирэхэд ч)
+  useEffect(() => {
+    if (!state?.url) return
+    let stop = false
+    const tick = async () => {
+      const r = await fetch(`/api/emc/pay?id=${p.id}`).then(x => x.json()).catch(() => null)
+      if (stop) return
+      if (r?.paid) { toast.success(`${p.no} төлөгдлөө`); paidRef.current(); return }
+      setTimeout(tick, 4000)
+    }
+    const t = setTimeout(tick, 4000)
+    return () => { stop = true; clearTimeout(t) }
+  }, [state?.url, p.id, p.no])
+
+  async function confirmMock() {
     setBusy(true)
     const r = await fetch('/api/emc/pay', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id, confirm: true }) })
     setBusy(false)
     if (r.ok) { toast.success(`${p.no} төлөгдлөө (туршилт)`); onPaid() }
     else toast.error((await r.json().catch(() => ({}))).error || 'Алдаа')
   }
+
   return (
     <div className="emc-modal" role="dialog" aria-modal="true">
       <div className="card">
-        <span className="emc-test">ТУРШИЛТ · бодит төлбөр биш</span>
+        {state?.mock && <span className="emc-test">ТУРШИЛТ · бодит төлбөр биш</span>}
         <b style={{ fontSize: '1.1rem' }}>{p.no} · QPay</b>
         <div style={{ fontSize: '1.9rem', fontWeight: 800 }}>{mnt(p.priceMnt)}</div>
-        <div className="emc-qr" aria-hidden="true" />
-        <small style={{ color: 'var(--muted)' }}>Жинхэнэ QPay удахгүй холбогдоно. Одоохондоо доорх товчоор туршина.</small>
-        <button type="button" className="btn" disabled={busy} onClick={() => void confirm()}>{busy ? '…' : 'Төлсөн (туршилт)'}</button>
-        <button type="button" className="btn-ghost" onClick={onClose}>Болих</button>
+        {!state ? <p className="empty">Нэхэмжлэх үүсгэж байна…</p>
+          : state.error ? <p className="msg-error">{state.error}</p>
+          : state.url ? (
+            <>
+              <a className="btn" href={state.url} target="_blank" rel="noreferrer">QPay-ээр төлөх</a>
+              <small style={{ color: 'var(--muted)' }}>Банкны аппаараа төлсний дараа энэ цонх автоматаар «Төлсөн» болно.</small>
+              <span className="emc-wait"><i /> Төлбөр хүлээж байна…</span>
+            </>
+          ) : (
+            <>
+              <div className="emc-qr" aria-hidden="true" />
+              <small style={{ color: 'var(--muted)' }}>QPay хараахан холбогдоогүй. Одоохондоо доорх товчоор туршина.</small>
+              <button type="button" className="btn" disabled={busy} onClick={() => void confirmMock()}>{busy ? '…' : 'Төлсөн (туршилт)'}</button>
+            </>
+          )}
+        <button type="button" className="btn-ghost" onClick={onClose}>Хаах</button>
       </div>
     </div>
   )
@@ -254,6 +294,9 @@ const CSS = `
 .emc-acc{display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .7rem;border-radius:8px;border:1px dashed var(--border);background:none;color:var(--text);font:inherit;font-size:1.05rem;cursor:pointer}
 .emc-modal{position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}
 .emc-modal .card{width:100%;max-width:360px;text-align:center;display:flex;flex-direction:column;gap:.6rem}
+.emc-wait{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;color:var(--muted);font-size:.85rem}
+.emc-wait i{width:10px;height:10px;border-radius:50%;background:var(--accent);animation:emcpulse 1s ease-in-out infinite}
+@keyframes emcpulse{50%{opacity:.25}}
 .emc-test{align-self:center;font-size:.75rem;font-weight:800;padding:.2rem .6rem;border-radius:20px;background:var(--surface2);color:var(--danger)}
 .emc-qr{width:180px;height:180px;margin:0 auto;border-radius:8px;background:repeating-conic-gradient(var(--text) 0% 25%,transparent 0% 50%) 0 0/24px 24px;opacity:.25}
 .emc-lightbox{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px}

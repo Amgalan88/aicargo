@@ -1031,6 +1031,11 @@ model EmcParcel {
   status      String    @default("RECEIVED")
   truckId     Int?
   paidAt      DateTime?
+  // Byl (QPay) нэхэмжлэх — үүсгэх үеийн дүнтэй тулгана (дараа нь үнэ өөрчлөгдвөл шинээр үүсгэнэ)
+  bylInvoiceId Int?     @unique
+  payUrl       String?
+  payAmount    Int?
+  payStartedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @default(now()) @updatedAt
 
