@@ -29,6 +29,16 @@ export async function notifyCargoAdmins(cargoId: number, title: string, body: st
 }
 
 const REUSE_MS = 30 * 60_000
+const CLAIM_MS = 20_000
+
+async function waitBillUrl(id: number, amount: number): Promise<{ url: string } | { error: string; status: number }> {
+  for (let i = 0; i < 16; i++) {
+    await new Promise(r => setTimeout(r, 500))
+    const b = await prisma.emcBill.findUnique({ where: { id }, select: { payUrl: true, payAmount: true } })
+    if (b?.payUrl && b.payAmount === amount) return { url: b.payUrl }
+  }
+  return { error: 'Нэхэмжлэх үүсгэж байна. Хэдэн секундын дараа дахин дарна уу', status: 409 }
+}
 
 /** Каргоны админ QPay-ээр төлөх — EMC-ийн Byl нэхэмжлэх */
 export async function startBillPay(billId: number, targetCargoId: number): Promise<{ url: string } | { error: string; status: number }> {
@@ -39,6 +49,9 @@ export async function startBillPay(billId: number, targetCargoId: number): Promi
   if (b.paidAt) return { error: 'Аль хэдийн төлөгдсөн', status: 409 }
   if (b.amountMnt <= 0) return { error: 'Дүн буруу', status: 400 }
   if (b.payUrl && b.payAmount === b.amountMnt && b.payStartedAt && Date.now() - b.payStartedAt.getTime() < REUSE_MS) return { url: b.payUrl }
+  // Зэрэг ирсэн хүсэлт (давхар дарсан, 2 төхөөрөмж) хоёр нэхэмжлэх үүсгэхгүй — эхнийх нь эзэмшинэ, бусад нь хүлээнэ
+  const claim = await prisma.emcBill.updateMany({ where: { id: b.id, paidAt: null, OR: [{ payStartedAt: null }, { payStartedAt: { lt: new Date(Date.now() - CLAIM_MS) } }] }, data: { payStartedAt: new Date(), payUrl: null } })
+  if (!claim.count) return waitBillUrl(b.id, b.amountMnt)
   const cargo = await prisma.cargo.findUnique({ where: { id: targetCargoId }, select: { name: true } })
   const inv = await createInvoice({
     amount: b.amountMnt,

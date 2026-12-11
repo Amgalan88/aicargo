@@ -17,11 +17,18 @@ export async function POST(req: NextRequest) {
   let ev: { type?: string; data?: { object?: { id?: number } } } = {}
   try { ev = JSON.parse(raw) } catch { return NextResponse.json({ ok: true }) }
   const invoiceId = Number(ev.data?.object?.id)
-  if (ev.type !== 'invoice.paid' || !Number.isInteger(invoiceId)) return NextResponse.json({ ok: true, ignored: ev.type ?? null })
+  if (ev.type !== 'invoice.paid' || !Number.isInteger(invoiceId)) {
+    if (slug === EMC_SLUG) console.log(JSON.stringify({ bylWebhook: 'emc', ignored: ev.type ?? null, invoiceId }))
+    return NextResponse.json({ ok: true, ignored: ev.type ?? null })
+  }
 
   try {
     // emc.aicargo.mn — том багц ачааны төлбөр (EmcParcel)
-    if (slug === EMC_SLUG) return NextResponse.json({ ok: true, result: await settleEmcInvoice(invoiceId) })
+    if (slug === EMC_SLUG) {
+      const result = await settleEmcInvoice(invoiceId)
+      console.log(JSON.stringify({ bylWebhook: 'emc', type: ev.type, invoiceId, result }))
+      return NextResponse.json({ ok: true, result })
+    }
     const p = await prisma.customerPayment.findUnique({ where: { bylInvoiceId: invoiceId }, select: { cargoId: true } })
     const cargo = p && await prisma.cargo.findUnique({ where: { id: p.cargoId }, select: { slug: true } })
     if (cargo?.slug !== slug) return NextResponse.json({ ok: true, result: 'unknown' })
