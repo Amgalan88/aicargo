@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
     "/api/admin/warehouse-contracts/[id]/pdf": ["./assets/fonts/**/*"],
     "/api/super/warehouse-contracts/[id]/pdf": ["./assets/fonts/**/*"],
     "/api/public/contracts/[token]/pdf": ["./assets/fonts/**/*"],
+    // EMC өдрийн тайлан (PNG) — Noto Sans
+    "/api/emc/admin/report": ["./assets/fonts/NotoSans-*.ttf"],
   },
   // aicargo.mn/surgalt — карго бизнесийн сургалт (Cargo Hub). Хаяг нь солигдвол энд л засна
   async redirects() {

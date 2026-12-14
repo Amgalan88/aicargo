@@ -3,7 +3,7 @@
 // Төлөөгүй / хоцорсон (1 хоног) / төлсөн хяналт, гараар «Төлсөн», өдрийн тооцоо дуусгах баталгаажуулалт
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Plus, Trash2, Pencil, CheckCircle2, X, CalendarCheck } from 'lucide-react'
+import { Plus, Trash2, Pencil, CheckCircle2, X, CalendarCheck, FileImage, Download, Share2 } from 'lucide-react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import { useEmcLive } from '@/app/emc/useLive'
 import PhotoPicker, { PHOTO_CSS } from '@/app/emc/PhotoPicker'
@@ -32,6 +32,7 @@ export default function EmcBills() {
   const [day, setDay] = useState<DayState | null>(null)
   const [form, setForm] = useState(false)
   const [closeAsk, setCloseAsk] = useState(false)
+  const [report, setReport] = useState(false)
   const [photo, setPhoto] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
 
@@ -72,7 +73,10 @@ export default function EmcBills() {
       <style>{CSS + PHOTO_CSS}</style>
       <div className="eb-head">
         <h1 className="section-title" style={{ margin: 0 }}>Тооцоо</h1>
-        <button type="button" className="btn" onClick={() => setForm(true)}><Plus size={16} /> Тооцоо оруулах</button>
+        <span style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn-ghost" onClick={() => setReport(true)}><FileImage size={16} /> Тайлан</button>
+          <button type="button" className="btn" onClick={() => setForm(true)}><Plus size={16} /> Тооцоо оруулах</button>
+        </span>
       </div>
 
       {data && (
@@ -192,6 +196,8 @@ export default function EmcBills() {
         </div>
       )}
 
+      {report && <ReportModal onClose={() => setReport(false)} />}
+
       {photo && (
         <div className="eb-modal dark" onClick={() => setPhoto(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -204,6 +210,43 @@ export default function EmcBills() {
 }
 
 // Тооцоо оруулах / засах. Карго сонгоход тэр каргод сүүлд хэрэглэсэн үнэ (эсвэл тохиргооны тариф) өөрөө бөглөгдөнө
+// Өдрийн тайлан — зураг (PNG): харах, татах, утсан дээр шууд хуваалцах (Messenger, WeChat г.м)
+function ReportModal({ onClose }: { onClose: () => void }) {
+  const [date, setDate] = useState(ubToday())
+  const [loading, setLoading] = useState(true)
+  const src = `/api/emc/admin/report?date=${date}`
+  const name = `emc-tootsoo-${date}.png`
+  useEffect(() => { setLoading(true) }, [date])
+  async function share() {
+    try {
+      const blob = await fetch(src).then(r => r.blob())
+      const file = new File([blob], name, { type: 'image/png' })
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `Ачилтын тооцоо ${date}` })
+      else toast.error('Энэ төхөөрөмж шууд хуваалцахыг дэмжихгүй — «Татах» дарна уу')
+    } catch { /* хэрэглэгч цуцалсан */ }
+  }
+  return (
+    <div className="eb-modal" role="dialog" aria-modal="true">
+      <div className="card eb-report">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+          <b style={{ fontSize: '1.1rem' }}>Өдрийн тайлан</b>
+          <button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="Хаах"><X size={16} /></button>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <input className="input" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} style={{ maxWidth: 190 }} />
+          <a className="btn btn-sm" href={src} download={name}><Download size={15} /> Татах</a>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => void share()}><Share2 size={15} /> Хуваалцах</button>
+        </div>
+        <div className="eb-report-img">
+          {loading && <p className="empty">Тайлан бэлдэж байна…</p>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img key={src} src={src} alt={`Ачилтын тооцоо ${date}`} onLoad={() => setLoading(false)} onError={() => setLoading(false)} style={{ display: loading ? 'none' : 'block' }} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
   cargos: Cargo[]; lastRates: Record<number, { rateM3: number; rateKg: number }>; initial?: Bill
   onClose: () => void; onSaved: () => void; setBusy: (s: string) => void
@@ -354,6 +397,9 @@ const CSS = `
 .eb-modal.dark{background:rgba(0,0,0,.88);align-items:center}
 .eb-modal > .card{width:100%;max-width:520px;display:flex;flex-direction:column;gap:.65rem;margin-top:2rem;padding:1rem 1.1rem}
 .eb-form label{display:flex;flex-direction:column;gap:.2rem;font-size:.88rem}
+.eb-modal > .card.eb-report{max-width:760px}
+.eb-report-img{max-height:70vh;overflow:auto;border:1px solid var(--border);border-radius:10px;background:#fff}
+.eb-report-img img{width:100%;height:auto}
 .eb-fs{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:.65rem;min-width:0}
 .eb-fs:disabled{opacity:.55}
 .eb-lock{margin:0;padding:.5rem .7rem;border-radius:8px;background:var(--surface2);font-size:.85rem}
