@@ -3182,3 +3182,11 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .tr-agenda b { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem; background: var(--accent); color: var(--on-accent); }
 .tr-agenda span { font-weight: 700; }
 .tr-agenda small { display: block; font-weight: 400; color: var(--muted); font-size: 0.82rem; }
+
+/* Админ цэс — багтахгүй цэсийг автоматаар «Бусад» руу (AdminNav: an-autohide / an-autoshow) */
+@media (min-width: 1101px) {
+  .an-nav .an-extra.an-autohide { display: none; }
+  .an-nav.an-measuring .an-extra.an-autohide { display: inline-flex; }
+  .popover-item.an-autoshow { display: flex; }
+  .popover-sep.an-autoshow { display: block; }
+}
