@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Ticket,
   ClipboardList, PackageOpen, PackageCheck, HandCoins, History, Truck,
@@ -28,6 +28,10 @@ function paidInfo(paidUntil?: string | null) {
   const color = days < 0 ? 'var(--danger)' : days < 7 ? 'var(--orange)' : days < 30 ? 'var(--yellow)' : 'var(--green)'
   return { days, color, date: `${d.getMonth() + 1} сарын ${d.getDate()}`, short: `${d.getMonth() + 1}/${d.getDate()}` }
 }
+
+// Цэс багтахгүй үед нуух дараалал (бага нь түрүүлж «Бусад» руу)
+const HIDE_ORDER = ['/admin/notify', '/admin/link-orders', '/admin/dispatch', '/admin/users', '/admin/payments', '/admin/ereen-nameless', '/admin/emc-bills']
+function hidePriority(href?: string) { const i = HIDE_ORDER.indexOf(href ?? ''); return i < 0 ? -1 : i }
 
 function isActive(pathname: string, href: string) {
   // /admin/emc нь /admin/emc/trucks-ийн угтвар — EMC-ийн «Ачаа» зөвхөн өөрийн хуудсанд идэвхтэй
@@ -183,6 +187,42 @@ export default function AdminNav({
   const activeMore = more.find(l => isActive(pathname, l.href))
   const activeExtra = primaryExtra.some(l => isActive(pathname, l.href))
 
+  // Компьютерийн цэс багтахгүй бол сүүлийн цэсүүдийг автоматаар «Бусад» руу оруулна — урт шошго
+  // (жш «Нисэх каргонд ирсэн»), олон модуль, нарийн дэлгэц аль ч үед «Бусад» товч харагдсаар байна
+  const navRef = useRef<HTMLElement>(null)
+  const [autoHidden, setAutoHidden] = useState<string[]>([])
+  const fitKey = primaryExtra.map(l => `${l.href}:${l.count ?? ''}`).join('|') + flow.map(l => `${l.label}:${l.count ?? ''}`).join('|')
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    const fit = () => {
+      if (window.innerWidth <= 1100) { setAutoHidden([]); return } // таблет: CSS бүгдийг «Бусад» руу хийдэг
+      nav.classList.add('an-measuring')
+      const extras = Array.from(nav.querySelectorAll<HTMLElement>(':scope > .an-extra'))
+      const more = nav.querySelector<HTMLElement>(':scope > .an-more')
+      const right = nav.getBoundingClientRect().right - parseFloat(getComputedStyle(nav).paddingRight || '0')
+      let over = (more?.getBoundingClientRect().right ?? 0) - right
+      const gap = parseFloat(getComputedStyle(nav).columnGap || '0') || 0
+      // Бага чухлаас нь эхэлж нууна: Мэдэгдэл → Линк захиалга → Тулгалт → Хэрэглэгчид → QPay → Эрээн нэр дугааргүй → EMC тооцоо
+      const order = [...extras].sort((a, b) => hidePriority(a.dataset.href) - hidePriority(b.dataset.href))
+      const hide: string[] = []
+      for (const el of order) {
+        if (over <= 0.5) break
+        const w = el.getBoundingClientRect().width
+        if (w === 0) continue // CSS-ээр нуугдсан (tuck)
+        over -= w + gap; hide.push(el.dataset.href ?? '')
+      }
+      nav.classList.remove('an-measuring')
+      setAutoHidden(prev => (prev.join() === hide.join() ? prev : hide))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(nav)
+    return () => ro.disconnect()
+  }, [fitKey])
+  const isAuto = (href: string) => autoHidden.includes(href)
+  const activeAuto = primaryExtra.some(l => isAuto(l.href) && isActive(pathname, l.href))
+
   // Утасны доод таб: урсгалын сүүлийн 4 (өдөр тутмын үйлдэл) + "Цэс"
   const mobileTabs = batchEnabled ? flow : flow.slice(1)
 
@@ -261,7 +301,7 @@ export default function AdminNav({
       </div>
 
       {/* ── Desktop / tablet цэс ── */}
-      <nav className="an-nav" aria-label="Админ цэс">
+      <nav ref={navRef} className="an-nav" aria-label="Админ цэс">
         <div className="an-flow">
           {flow.map(l => {
             const on = isActive(pathname, l.href)
@@ -281,14 +321,14 @@ export default function AdminNav({
           const on = isActive(pathname, l.href)
           const Icon = l.icon
           return (
-            <Link key={l.href} href={l.href} className={`an-link an-extra${l.tuck ? ' an-tuck' : ''}${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
+            <Link key={l.href} href={l.href} className={`an-link an-extra${l.tuck ? ' an-tuck' : ''}${isAuto(l.href) ? ' an-autohide' : ''}${on ? ' on' : ''}`} data-href={l.href} aria-current={on ? 'page' : undefined}>
               <Icon size={15} strokeWidth={2.2} />{l.label}
               {!!l.count && <span className="an-count">{l.count > 99 ? '99+' : l.count}</span>}
             </Link>
           )
         })}
-        <div ref={moreRef} style={{ position: 'relative' }}>
-          <button className={`an-link${activeMore ? ' on' : ''}${activeExtra ? ' on-tablet' : ''}`} onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen} aria-haspopup="menu">
+        <div ref={moreRef} className="an-more" style={{ position: 'relative', flexShrink: 0 }}>
+          <button className={`an-link${activeMore || activeAuto ? ' on' : ''}${activeExtra ? ' on-tablet' : ''}`} onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen} aria-haspopup="menu">
             {activeMore ? <><activeMore.icon size={15} strokeWidth={2.2} />{activeMore.label}</> : <><Ellipsis size={15} strokeWidth={2.2} />Бусад</>}
             <ChevronDown size={14} strokeWidth={2.2} style={{ transition: 'transform .15s', transform: moreOpen ? 'rotate(180deg)' : 'none' }} />
           </button>
@@ -298,13 +338,13 @@ export default function AdminNav({
               {primaryExtra.map(l => {
                 const Icon = l.icon
                 return (
-                  <Link key={l.href} href={l.href} role="menuitem" className={`popover-item an-more-extra${l.tuck ? ' an-tuck' : ''}${isActive(pathname, l.href) ? ' active' : ''}`}>
+                  <Link key={l.href} href={l.href} role="menuitem" className={`popover-item an-more-extra${l.tuck ? ' an-tuck' : ''}${isAuto(l.href) ? ' an-autoshow' : ''}${isActive(pathname, l.href) ? ' active' : ''}`}>
                     <Icon size={16} strokeWidth={2} />{l.label}
                     {!!l.count && <span className="an-count">{l.count}</span>}
                   </Link>
                 )
               })}
-              <div className="popover-sep an-more-extra" />
+              <div className={`popover-sep an-more-extra${autoHidden.length ? ' an-autoshow' : ''}`} />
               {more.map(l => {
                 const Icon = l.icon
                 return (
