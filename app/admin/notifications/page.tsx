@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 
 interface Notif {
   id: number
-  type: 'NEW_SHIPMENT' | 'CROSS_CARGO'
+  type: 'NEW_SHIPMENT' | 'CROSS_CARGO' | 'EMC'
   title: string
   body: string
   read: boolean
@@ -107,7 +107,7 @@ export default function NotificationsPage() {
                       background: n.type === 'CROSS_CARGO' ? 'rgba(249,115,22,0.12)' : 'var(--accent-light)',
                       color: n.type === 'CROSS_CARGO' ? 'var(--orange)' : 'var(--accent)',
                     }}>
-                      {n.type === 'CROSS_CARGO' ? <><TriangleAlert size={12} strokeWidth={2.2} style={{ verticalAlign: '-2px', marginRight: 5, flexShrink: 0 }} />Өөр каргод</> : <><Package size={12} strokeWidth={2.2} style={{ verticalAlign: '-2px', marginRight: 5, flexShrink: 0 }} />Шинэ ачаа</>}
+                      {n.type === 'CROSS_CARGO' ? <><TriangleAlert size={12} strokeWidth={2.2} style={{ verticalAlign: '-2px', marginRight: 5, flexShrink: 0 }} />Өөр каргод</> : n.type === 'EMC' ? <>EMC · Эрээн</> : <><Package size={12} strokeWidth={2.2} style={{ verticalAlign: '-2px', marginRight: 5, flexShrink: 0 }} />Шинэ ачаа</>}
                     </span>
                     {!n.read && (
                       <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--accent)', display: 'inline-block' }} />
@@ -117,7 +117,7 @@ export default function NotificationsPage() {
                     </span>
                   </div>
                   <p style={{ fontWeight: 600, fontSize: '0.84rem', marginBottom: '0.1rem' }}>{n.title}</p>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--muted)', lineHeight: 1.45, overflowWrap: 'anywhere' }}>{n.body}</p>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--muted)', lineHeight: 1.45, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{n.body}</p>
                 </div>
                 <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
                   {!n.read && !showArchived && (

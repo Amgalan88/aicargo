@@ -13,7 +13,7 @@ const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asi
 const STATUS = { unpaid: 'Төлөөгүй', overdue: 'Хоцорсон', paid: 'Төлсөн' } as const
 
 export default function CargoEmcBills() {
-  const [data, setData] = useState<{ bills: Bill[]; qpay: boolean; totals: { unpaid: number; overdue: number; openCount: number } } | null>(null)
+  const [data, setData] = useState<{ bills: Bill[]; notices?: { id: number; body: string; createdAt: string }[]; qpay: boolean; totals: { unpaid: number; overdue: number; openCount: number } } | null>(null)
   const [error, setError] = useState('')
   const [pay, setPay] = useState<Bill | 'all' | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)
@@ -27,6 +27,15 @@ export default function CargoEmcBills() {
     document.addEventListener('visibilitychange', onShow)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow) }
   }, [])
+
+  // Цэсний «EMC тооцоо» дээрх тоог төлөгдсөн / шинэ тооцоотой зэрэг шинэчилнэ
+  const openCount = data?.totals.openCount
+  useEffect(() => { if (openCount != null) window.dispatchEvent(new CustomEvent('emc-bills-count', { detail: openCount })) }, [openCount])
+
+  async function readNotice(id: number) {
+    setData(d => d && { ...d, notices: d.notices?.filter(n => n.id !== id) })
+    await fetch(`/api/admin/notifications/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ read: true }) }).catch(() => {})
+  }
 
   const open = (data?.bills ?? []).filter(b => b.status !== 'paid'), paid = (data?.bills ?? []).filter(b => b.status === 'paid')
   const card = (b: Bill) => (
@@ -60,11 +69,17 @@ export default function CargoEmcBills() {
   )
 
   return (
-    <main className="container" style={{ maxWidth: 1000, padding: '1.25rem 1rem 4rem' }}>
+    <main className="container" style={{ maxWidth: 1000, margin: '0 auto', padding: '1.25rem 1rem 4rem' }}>
       <style>{CSS}</style>
       <h1 className="section-title">EMC тооцоо</h1>
       <p style={{ color: 'var(--muted)', marginTop: '-0.5rem' }}>Эрээнд ачилт, баглаа хийсний тооцоо. Тооцоо гарснаас хойш 24 цагийн дотор төлнө.</p>
       {error && <p className="msg-error">{error}</p>}
+      {data?.notices?.map(n => (
+        <div key={n.id} className="cb-notice">
+          <div><small>EMC-ээс · {when(n.createdAt)}</small><p>{n.body}</p></div>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => void readNotice(n.id)}>Уншсан</button>
+        </div>
+      ))}
       {data && (
         <div className="cb-sum">
           <div><small>Төлөх</small><b>{mnt(data.totals.unpaid)}</b><span>{data.totals.openCount} тооцоо</span></div>
@@ -140,6 +155,8 @@ const CSS = `
 .cb-sum div{display:flex;flex-direction:column;padding:.7rem .9rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
 .cb-sum small,.cb-sum span{color:var(--muted);font-size:.78rem}.cb-sum b{font-size:1.3rem}
 .cb-sum .bad{border-color:var(--danger)}.cb-sum .bad b{color:var(--danger)}
+.cb-notice{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem;margin-top:.7rem;padding:.65rem .85rem;border-radius:12px;background:var(--accent-light)}
+.cb-notice small{color:var(--muted);font-size:.76rem}.cb-notice p{margin:.1rem 0 0;white-space:pre-line;overflow-wrap:anywhere}
 .cb-all{width:100%;padding:.7rem .8rem;font-size:1rem;margin-bottom:.6rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;white-space:normal;line-height:1.25}
 .cb-all small{font-size:.78rem;font-weight:500;opacity:.9}
 .cb-info{padding:.6rem .8rem;border-radius:10px;background:var(--surface2);font-size:.88rem}

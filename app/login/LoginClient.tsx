@@ -35,7 +35,7 @@ export default function LoginClient({ cargoName, logoUrl, adminNext, emc }: { ca
     if (!res.ok) { setError(data.error); return }
     router.push(
       data.role === 'SUPER_ADMIN' ? '/super'
-      : data.role === 'ADMIN' ? (adminNext ?? (data.batchMode ? '/admin/batches' : '/admin/import'))
+      : data.role === 'ADMIN' ? (adminNext ?? data.home ?? (data.batchMode ? '/admin/batches' : '/admin/import'))
       : data.role === 'EREEN' ? '/batch'
       : '/orders'
     )

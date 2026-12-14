@@ -3,13 +3,14 @@
 // Төлөөгүй / хоцорсон (1 хоног) / төлсөн хяналт, гараар «Төлсөн», өдрийн тооцоо дуусгах баталгаажуулалт
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Plus, Trash2, Pencil, CheckCircle2, X, CalendarCheck, FileImage, Download, Share2 } from 'lucide-react'
+import { Plus, Trash2, Pencil, CheckCircle2, X, CalendarCheck, FileImage, Download, Share2, Bell, BellOff } from 'lucide-react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import { useEmcLive } from '@/app/emc/useLive'
 import PhotoPicker, { PHOTO_CSS } from '@/app/emc/PhotoPicker'
+import NotifyModal, { unreachable, type ReachCargo } from './NotifyModal'
 import type { AttachedImage } from '@/app/admin/assistant/media'
 
-type Cargo = { id: number; name: string; group: string }
+type Cargo = ReachCargo
 type Bill = {
   id: number; date: string; volumeM3: string | null; weightKg: string | null; rateM3: number; rateKg: number; amountMnt: number; note: string | null
   ledgerPhotos: string[]; goodsPhotos: string[]; dueAt: string; paidAt: string | null; paidBy: string | null; createdBy: string | null
@@ -33,6 +34,7 @@ export default function EmcBills() {
   const [form, setForm] = useState(false)
   const [closeAsk, setCloseAsk] = useState(false)
   const [report, setReport] = useState(false)
+  const [notify, setNotify] = useState(false)
   const [photo, setPhoto] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
 
@@ -74,6 +76,7 @@ export default function EmcBills() {
       <div className="eb-head">
         <h1 className="section-title" style={{ margin: 0 }}>Тооцоо</h1>
         <span style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn-ghost" disabled={!data} onClick={() => setNotify(true)}><Bell size={16} /> Мэдэгдэл</button>
           <button type="button" className="btn-ghost" onClick={() => setReport(true)}><FileImage size={16} /> Тайлан</button>
           <button type="button" className="btn" onClick={() => setForm(true)}><Plus size={16} /> Тооцоо оруулах</button>
         </span>
@@ -196,6 +199,8 @@ export default function EmcBills() {
         </div>
       )}
 
+      {notify && data && <NotifyModal cargos={data.cargos} debts={Object.fromEntries(data.byCargo.map(r => [r.cargo.id, r]))} onClose={() => setNotify(false)} />}
+
       {report && <ReportModal onClose={() => setReport(false)} />}
 
       {photo && (
@@ -301,7 +306,7 @@ function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
         ? await fetch(`/api/emc/admin/bills/${initial!.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, edit: true, keepLedger, keepGoods }) })
         : await fetch('/api/emc/admin/bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = await r.json().catch(() => ({}))
-      if (r.ok) { toast.success(edit ? 'Засагдлаа' : `${picked?.name} · ${mnt(total)} — каргод мэдэгдэл явлаа`); onSaved() } else toast.error(j.error || 'Алдаа')
+      if (r.ok) { toast.success(edit ? 'Засагдлаа' : `${picked?.name} · ${mnt(total)} — ${j.reached ? 'каргод мэдэгдэл очлоо' : 'хадгаллаа. Мэдэгдэл хүрээгүй, утсаар хэлээрэй'}`); onSaved() } else toast.error(j.error || 'Алдаа')
     } catch { toast.error('Холболтын алдаа') } finally { setBusy('') }
   }
 
@@ -324,6 +329,7 @@ function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
             </div>
           </div>
         )}
+        {!edit && unreachable(picked) && <p className="eb-lock eb-silent"><BellOff size={15} /> Энэ карго мэдэгдлээ асаагаагүй, имэйлгүй. Тооцоо гарсныг утсаар хэлээрэй.</p>}
         <fieldset disabled={paidLock} className="eb-fs">
           <label>Ачилтын өдөр<input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
           <div className="eb-2">
@@ -411,6 +417,10 @@ const CSS = `
 .eb-picked button{margin-left:auto;border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 .eb-cargos{display:flex;flex-direction:column;max-height:220px;overflow-y:auto;margin-top:.35rem;border:1px solid var(--border);border-radius:10px}
 .eb-cargos button{display:flex;align-items:center;justify-content:space-between;padding:.55rem .7rem;border:0;border-bottom:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.eb-silent{display:flex;gap:.4rem;align-items:flex-start}.eb-silent svg{flex-shrink:0;margin-top:.1rem}
+.eb-form .eb-pick label{flex-direction:row;align-items:center;gap:.55rem;padding:.5rem .7rem;border-bottom:1px solid var(--border);cursor:pointer}
+.eb-pick label span{flex:1;min-width:0}.eb-pick label small{color:var(--accent);font-weight:700;white-space:nowrap}.eb-pick svg{color:var(--muted);flex-shrink:0}
+.eb-form .eb-check{flex-direction:row;align-items:center;gap:.5rem}
 .eb-missing{max-height:260px;overflow-y:auto;padding:.5rem .7rem;border-radius:10px;background:var(--surface2);font-size:.86rem}
 .eb-missing small{color:var(--muted);font-weight:700}.eb-missing p{margin:.15rem 0 .5rem}
 @media (max-width:640px){.eb-grid{grid-template-columns:1fr}.eb-2{grid-template-columns:1fr 1fr}}

@@ -475,6 +475,7 @@ model Otp {
 enum NotifType {
   NEW_SHIPMENT
   CROSS_CARGO
+  EMC // EMC (Эрээн)-ээс группийн каргонд
 }
 
 enum Role {

@@ -25,9 +25,11 @@ export async function GET(req: NextRequest) {
     where: { targetCargoId: g.cargoId }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 200,
     select: { id: true, date: true, volumeM3: true, weightKg: true, rateM3: true, rateKg: true, amountMnt: true, note: true, ledgerPhotos: true, goodsPhotos: true, dueAt: true, paidAt: true, paidBy: true, createdAt: true },
   })
+  // EMC-ээс ирсэн уншаагүй мэдэгдлүүд
+  const notices = await prisma.notification.findMany({ where: { cargoId: g.cargoId, type: 'EMC', read: false, archived: false }, orderBy: { id: 'desc' }, take: 5, select: { id: true, body: true, createdAt: true } })
   const rows = bills.map(b => ({ ...b, status: billStatus(b) }))
   const open = rows.filter(b => b.status !== 'paid')
-  return NextResponse.json({ bills: rows, qpay: !!emcBylAccount(), totals: { unpaid: open.reduce((a, b) => a + b.amountMnt, 0), overdue: open.filter(b => b.status === 'overdue').reduce((a, b) => a + b.amountMnt, 0), openCount: open.length } })
+  return NextResponse.json({ bills: rows, notices, qpay: !!emcBylAccount(), totals: { unpaid: open.reduce((a, b) => a + b.amountMnt, 0), overdue: open.filter(b => b.status === 'overdue').reduce((a, b) => a + b.amountMnt, 0), openCount: open.length } })
 }
 
 export async function POST(req: NextRequest) {
