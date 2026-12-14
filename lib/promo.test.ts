@@ -38,10 +38,10 @@ describe('promo codes and masking', () => {
 describe('discount cap', () => {
   const cfg = { ...DEFAULT_LOYALTY_CONFIG, vipEnabled: true }
   const base = { grossMnt: 10_000, pointsBalance: 0, canRedeem: false, redeemPoints: 0, applyLoyalty: true }
-  it('keeps the 5% cap for ordinary cargos', () => {
+  it('keeps the 20% cap for ordinary cargos', () => {
     const q = quoteReceipt({ ...base, cfg, vip: { pct: 30, source: 'MANUAL' } })
-    assert.equal(q.vipPct, 5)
-    assert.equal(q.netMnt, 9_500)
+    assert.equal(q.vipPct, 20)
+    assert.equal(q.netMnt, 8_000)
   })
   it('allows up to 50% for promo cargos', () => {
     const q = quoteReceipt({ ...base, cfg: { ...cfg, maxVipPct: 50 }, vip: { pct: 30, source: 'MANUAL' } })

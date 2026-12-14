@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { VIP_PCT_MAX } from '@/lib/loyalty-core'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
 import { logAdminAction } from '@/lib/audit'
 import { parsePhone } from '@/lib/phone'
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ config: cfg, canEdit: !admin.isStaffAdmin, rows: rows.slice(0, 500), total: rows.length })
 }
 
-// PATCH { phone, pct: 1..5 | null, note, until?: 'YYYY-MM-DD' } — гараар VIP оноох/цуцлах. Зөвхөн эзэмшигч, шалтгаан заавал
+// PATCH { phone, pct: 1..20 | null, note, until?: 'YYYY-MM-DD' } — гараар VIP оноох/цуцлах. Зөвхөн эзэмшигч, шалтгаан заавал
 export async function PATCH(req: NextRequest) {
   const admin = await getVerifiedUserFromRequest(req)
   if (!admin) return unauthorized()
@@ -46,7 +47,7 @@ export async function PATCH(req: NextRequest) {
   const phone = parsePhone(body.phone)
   if (!phone) return NextResponse.json({ error: 'Утасны дугаар буруу' }, { status: 400 })
   const pct = body.pct === null || body.pct === '' || body.pct === 0 ? null : Number(body.pct)
-  const maxPct = (await getLoyaltyConfig(prisma, cargoId)).maxVipPct ?? 5
+  const maxPct = (await getLoyaltyConfig(prisma, cargoId)).maxVipPct ?? VIP_PCT_MAX
   if (pct !== null && (!Number.isInteger(pct) || pct < 1 || pct > maxPct)) return NextResponse.json({ error: `Хувь 1–${maxPct} байна` }, { status: 400 })
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : ''
   if (pct !== null && !note) return NextResponse.json({ error: 'Шалтгаан бичнэ үү' }, { status: 400 })

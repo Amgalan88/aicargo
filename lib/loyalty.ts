@@ -2,7 +2,7 @@
 // Олголт = нэг транзакц: ачааг түгжээд PICKED_UP болгох, баримт (HandoverReceipt), онооны дэвтэр.
 import { Prisma, PrismaClient } from '@prisma/client'
 import {
-  DAY_MS, autoVip, configFromRow, effectiveVip, manualVipPct, ownerPhoneOf, priceChangeCompensation, quoteReceipt, receiptOutcome,
+  DAY_MS, VIP_PCT_MAX, autoVip, configFromRow, effectiveVip, manualVipPct, ownerPhoneOf, priceChangeCompensation, quoteReceipt, receiptOutcome,
   RedeemError, allocateReceiptNet, consumedLots, simulatePoints, toCents, fromCents, ubMonthRange,
   type AutoVip, type LedgerEntry, type LoyaltyConfig, type PointsState, type Quote, type SpendEvent,
 } from './loyalty-core'
@@ -604,7 +604,7 @@ export async function customerLoyalty(db: Db, cargoId: number, phone: string, no
   if (!loyaltyOn(cfg)) return null
   const st = (await loadCustomerStates(db, cargoId, cfg, [phone], now)).get(phone)!
   // Промо горим, зөвхөн гараар оноох шат: шатгүй хүнд карт харуулахгүй (автомат шат, оноо байхгүй)
-  if (cfg.maxVipPct && cfg.maxVipPct > 5 && !cfg.pointsEnabled && cfg.vipTiers.length === 0 && st.vip.pct <= 0) return null
+  if (cfg.maxVipPct && cfg.maxVipPct > VIP_PCT_MAX && !cfg.pointsEnabled && cfg.vipTiers.length === 0 && st.vip.pct <= 0) return null
   const receipts = await db.handoverReceipt.findMany({
     where: { cargoId, phone, voidedAt: null }, orderBy: { createdAt: 'desc' }, take: 10,
     select: { ...RECEIPT_SUMMARY, createdAt: true },

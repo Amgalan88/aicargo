@@ -15,9 +15,13 @@ export interface LoyaltyConfig {
   vipWindowDays: number
   vipGraceDays: number
   vipTiers: VipTier[]
-  // Гараар оноосон VIP-ийн дээд хувь: энгийн 5, промо горимтой (Cargo.promoEnabled) 50. Байхгүй бол 5
+  // Гараар оноосон VIP-ийн дээд хувь: промо горимтой (Cargo.promoEnabled) 50. Байхгүй бол VIP_PCT_MAX
   maxVipPct?: number
 }
+
+// VIP хөнгөлөлтийн дээд хувь (автомат шат, гараар оноох)
+export const VIP_PCT_MAX = 20
+export const VIP_PCT_OPTIONS = Array.from({ length: VIP_PCT_MAX }, (_, i) => i + 1)
 
 export const DEFAULT_VIP_TIERS: VipTier[] = [
   { minSpend: 90_000, pct: 1 },
@@ -55,7 +59,7 @@ function cleanTiers(raw: unknown): VipTier[] | null {
   const out: VipTier[] = []
   for (const t of raw) {
     const minSpend = Number((t as VipTier)?.minSpend), pct = Number((t as VipTier)?.pct)
-    if (!Number.isInteger(minSpend) || minSpend <= 0 || !Number.isInteger(pct) || pct < 1 || pct > 5) return null
+    if (!Number.isInteger(minSpend) || minSpend <= 0 || !Number.isInteger(pct) || pct < 1 || pct > VIP_PCT_MAX) return null
     out.push({ minSpend, pct })
   }
   out.sort((a, b) => a.minSpend - b.minSpend)
@@ -64,6 +68,22 @@ function cleanTiers(raw: unknown): VipTier[] | null {
     if (out[i].minSpend === out[i - 1].minSpend || out[i].pct <= out[i - 1].pct) return null
   }
   return out.length <= 5 ? out : null
+}
+
+/** Шат яагаад буруу байгааг нэрлэж хэлнэ (хадгалах гэж байгаа эзэмшигчид). Зөв бол null */
+export function tierProblem(raw: unknown): string | null {
+  if (cleanTiers(raw)?.length) return null
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 5) return 'VIP шат 1–5 байна'
+  const ts = raw.map(t => ({ minSpend: Number(t?.minSpend), pct: Number(t?.pct) })).sort((a, b) => a.minSpend - b.minSpend)
+  if (ts.some(t => !Number.isInteger(t.minSpend) || t.minSpend <= 0)) return 'VIP шат: олгосон дүнг 0-ээс их бүхэл тоогоор оруулна уу'
+  if (ts.some(t => !Number.isInteger(t.pct) || t.pct < 1 || t.pct > VIP_PCT_MAX)) return `VIP шат: хөнгөлөлт 1–${VIP_PCT_MAX}% байна`
+  const mnt = (n: number) => `₮${n.toLocaleString('en-US')}`
+  for (let i = 1; i < ts.length; i++) {
+    const a = ts[i - 1], b = ts[i]
+    if (a.minSpend === b.minSpend) return `VIP шат: ${mnt(a.minSpend)} хоёр удаа орсон байна`
+    if (b.pct <= a.pct) return `VIP шат: ${mnt(b.minSpend)}-ийн хөнгөлөлт (${b.pct}%) нь ${mnt(a.minSpend)}-ийнхээс (${a.pct}%) их байх ёстой`
+  }
+  return 'VIP шат буруу байна'
 }
 
 // DB мөр (эсвэл null) → тохиргоо. Эвдэрсэн шат байвал анхдагч шатыг хэрэглэнэ
@@ -106,7 +126,7 @@ export function validateConfigInput(input: unknown, current: LoyaltyConfig): { v
   }
   if (src.vipTiers !== undefined) {
     const tiers = cleanTiers(src.vipTiers)
-    if (!tiers || tiers.length === 0) return { error: 'VIP шат: 1–5 шат, босго өсөхөд хувь (1–5%) өсөх ёстой' }
+    if (!tiers || tiers.length === 0) return { error: tierProblem(src.vipTiers) ?? 'VIP шат буруу байна' }
     next.vipTiers = tiers
   }
   return { value: next }
@@ -351,7 +371,7 @@ export class RedeemError extends Error {
 export function quoteReceipt(q: QuoteInput): Quote {
   const grossC = Math.max(0, toCents(q.grossMnt))
   const vipOn = q.applyLoyalty && q.cfg.vipEnabled && q.vip.pct > 0
-  const vipPct = vipOn ? Math.min(q.cfg.maxVipPct ?? 5, q.vip.pct) : 0
+  const vipPct = vipOn ? Math.min(q.cfg.maxVipPct ?? VIP_PCT_MAX, q.vip.pct) : 0
   const discountC = floorMnt(Math.floor((grossC * vipPct) / 100))
   const afterVipC = grossC - discountC
   const pointsOn = q.applyLoyalty && q.cfg.pointsEnabled

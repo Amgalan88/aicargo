@@ -149,7 +149,7 @@ export const LOYALTY_DDL: string[] = [
     `"earnMntPerPoint" > 0 AND "pointValueMnt" > 0 AND "pointsExpiryDays" BETWEEN 1 AND 3650
      AND "maxRedeemPct" BETWEEN 0 AND 100 AND "vipWindowDays" BETWEEN 1 AND 365 AND "vipGraceDays" BETWEEN 0 AND 365
      AND jsonb_typeof("vipTiers") = 'array'`),
-  check('LoyaltyAccount', 'LoyaltyAccount_vipManualPct_check', `"vipManualPct" IS NULL OR "vipManualPct" BETWEEN 1 AND 5`),
+  check('LoyaltyAccount', 'LoyaltyAccount_vipManualPct_check', `"vipManualPct" IS NULL OR "vipManualPct" BETWEEN 1 AND 50`),
   // v2: VOID (олголт буцаасан) нэмэгдсэн. Хуучин (v1) шалгалттай DB-д v1-ийг хасаад v2-ийг нэмнэ — давтан ажиллуулж болно
   `ALTER TABLE "LoyaltyLedger" DROP CONSTRAINT IF EXISTS "LoyaltyLedger_kind_check"`,
   check('LoyaltyLedger', 'LoyaltyLedger_kind_v2_check',
@@ -158,7 +158,7 @@ export const LOYALTY_DDL: string[] = [
      OR ("kind" = 'VOID' AND "points" <> 0)`),
   check('HandoverReceipt', 'HandoverReceipt_void_check', `"voidedAt" IS NULL OR "voidedById" IS NOT NULL`),
   check('HandoverReceipt', 'HandoverReceipt_amounts_check',
-    `"vipPct" BETWEEN 0 AND 5 AND "grossMnt" >= 0 AND "vipDiscountMnt" >= 0 AND "pointsRedeemed" >= 0
+    `"vipPct" BETWEEN 0 AND 50 AND "grossMnt" >= 0 AND "vipDiscountMnt" >= 0 AND "pointsRedeemed" >= 0
      AND "pointsRedeemedMnt" >= 0 AND "pointsEarned" >= 0 AND "netMnt" >= 0 AND "itemCount" > 0`),
 
   // Дэвтэр зөвхөн нэмэгдэнэ: UPDATE хэзээ ч болохгүй. DELETE зөвхөн карго бүхэлдээ устахад (cascade)

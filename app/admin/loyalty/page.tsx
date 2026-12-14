@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
-import type { LoyaltyConfig, VipTier } from '@/lib/loyalty-core'
+import { VIP_PCT_MAX, VIP_PCT_OPTIONS, tierProblem, type LoyaltyConfig, type VipTier } from '@/lib/loyalty-core'
 import Combobox from '@/app/components/Combobox'
 import { suggestCustomers } from '@/app/components/customer-suggest'
 
@@ -79,7 +79,7 @@ function SettingsTab() {
         <Switch on={cfg.pointsEnabled} disabled={ro} onClick={() => set('pointsEnabled', !cfg.pointsEnabled)}
           label="Карго оноо" desc="олгох бүрт оноо хуримтлагдаж, дараагийн олголтод төлбөрөөс хасагдана. Бэлнээр гарахгүй." />
         <Switch on={cfg.vipEnabled} disabled={ro} onClick={() => set('vipEnabled', !cfg.vipEnabled)}
-          label="VIP хөнгөлөлт" desc="сүүлийн хугацааны олгосон дүнгээр 1–5% автоматаар, эсвэл гараар оноосон хувь (аль өндөр нь)." />
+          label="VIP хөнгөлөлт" desc="сүүлийн хугацааны олгосон дүнгээр 1–20% автоматаар, эсвэл гараар оноосон хувь (аль өндөр нь)." />
         <p style={{ fontSize: '0.78rem', color: 'var(--muted)', marginTop: '0.5rem' }}>Хоёуланг нь унтраавал «Олгох» урьдын адил ажиллана. Асаасан ч хуримтлагдсан оноо устахгүй.</p>
         {!cfg.canEdit && <p className="st-locked">Зөвхөн каргогийн эзэмшигч өөрчилнө.</p>}
       </div>
@@ -104,6 +104,7 @@ function SettingsTab() {
           <Num label="Тооцох хугацаа" suffix="хоног" value={cfg.vipWindowDays} onChange={v => set('vipWindowDays', v)} disabled={ro} />
           <Num label="Шат буурахад хадгалах" suffix="хоног" value={cfg.vipGraceDays} onChange={v => set('vipGraceDays', v)} disabled={ro} />
         </div>
+        <p style={{ fontSize: '0.78rem', color: 'var(--muted)', margin: '0.5rem 0 0' }}>Хөнгөлөлт 1–{VIP_PCT_MAX}%. Олгосон дүн өсөх тусам хөнгөлөлт нь өмнөх шатнаасаа их байна.</p>
         {cfg.vipTiers.map((t, i) => (
           <div key={i} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginTop: '0.4rem' }}>
             <div className="form-group" style={{ flex: 2, margin: 0 }}>
@@ -113,7 +114,7 @@ function SettingsTab() {
             <div className="form-group" style={{ flex: 1, margin: 0 }}>
               <label>Хөнгөлөлт</label>
               <select className="input" value={t.pct} disabled={ro} onChange={e => setTier(i, { pct: Number(e.target.value) })}>
-                {[1, 2, 3, 4, 5].map(p => <option key={p} value={p}>{p}%</option>)}
+                {VIP_PCT_OPTIONS.map(p => <option key={p} value={p}>{p}%</option>)}
               </select>
             </div>
             <button type="button" className="btn" disabled={ro || cfg.vipTiers.length <= 1} onClick={() => set('vipTiers', cfg.vipTiers.filter((_, j) => j !== i))}
@@ -123,14 +124,15 @@ function SettingsTab() {
         {cfg.vipTiers.length < 5 && (
           <button type="button" disabled={ro} onClick={() => {
             const last = cfg.vipTiers[cfg.vipTiers.length - 1]
-            set('vipTiers', [...cfg.vipTiers, { minSpend: (last?.minSpend ?? 0) + 100000, pct: Math.min(5, (last?.pct ?? 0) + 1) }])
+            set('vipTiers', [...cfg.vipTiers, { minSpend: (last?.minSpend ?? 0) + 100000, pct: Math.min(VIP_PCT_MAX, (last?.pct ?? 0) + 1) }])
           }} style={{ marginTop: '0.5rem', background: 'none', border: '1px dashed var(--border)', borderRadius: 8, padding: '0.35rem 0.8rem', cursor: 'pointer', color: 'var(--muted)', fontFamily: 'inherit' }}>
             + Шат нэмэх
           </button>
         )}
       </div>
 
-      {cfg.canEdit && <button className="btn" onClick={save} disabled={busy}>{busy ? '...' : 'Хадгалах'}</button>}
+      {cfg.canEdit && cfg.vipTiers.length > 0 && tierProblem(cfg.vipTiers) && <p className="msg-error" style={{ margin: 0 }}>{tierProblem(cfg.vipTiers)}</p>}
+      {cfg.canEdit && <button className="btn" onClick={save} disabled={busy || (cfg.vipTiers.length > 0 && !!tierProblem(cfg.vipTiers))}>{busy ? '...' : 'Хадгалах'}</button>}
       {msg && <p className={msg.ok ? 'msg-success' : 'msg-error'}>{msg.text}</p>}
     </div>
   )
@@ -225,7 +227,7 @@ function CustomerDetail({ phone, canEdit, onSaved }: { phone: string; canEdit: b
             <label>Гараар VIP</label>
             <select className="input" value={pct} onChange={e => setPct(e.target.value)}>
               <option value="0">Байхгүй</option>
-              {[1, 2, 3, 4, 5].map(p => <option key={p} value={p}>{p}%</option>)}
+              {VIP_PCT_OPTIONS.map(p => <option key={p} value={p}>{p}%</option>)}
             </select>
           </div>
           <div className="form-group" style={{ margin: 0, flex: 1, minWidth: 180 }}>
