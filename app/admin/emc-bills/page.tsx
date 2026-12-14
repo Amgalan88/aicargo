@@ -15,7 +15,8 @@ const STATUS = { unpaid: 'Төлөөгүй', overdue: 'Хоцорсон', paid: 
 export default function CargoEmcBills() {
   const [data, setData] = useState<{ bills: Bill[]; notices?: { id: number; body: string; createdAt: string }[]; qpay: boolean; totals: { unpaid: number; overdue: number; openCount: number } } | null>(null)
   const [error, setError] = useState('')
-  const [pay, setPay] = useState<Bill | 'all' | null>(null)
+  const [pay, setPay] = useState<Bill | number[] | null>(null)
+  const [off, setOff] = useState<Set<number>>(() => new Set()) // одоо төлөхгүй гэж болиулсан (жш ачаа нь ирээгүй)
   const [photo, setPhoto] = useState<string | null>(null)
 
   const load = () => fetch('/api/admin/emc-bills').then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error); setData(j) }).catch(e => setError(e.message || 'Алдаа'))
@@ -38,10 +39,15 @@ export default function CargoEmcBills() {
   }
 
   const open = (data?.bills ?? []).filter(b => b.status !== 'paid'), paid = (data?.bills ?? []).filter(b => b.status === 'paid')
+  const choose = !!data?.qpay && open.length > 1
+  const picked = open.filter(b => !off.has(b.id)), pickedSum = picked.reduce((a, b) => a + b.amountMnt, 0)
+  const toggle = (id: number) => setOff(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
   const card = (b: Bill) => (
-    <article key={b.id} className={`cb-card s-${b.status}`}>
+    <article key={b.id} className={`cb-card s-${b.status}${choose && !b.paidAt && off.has(b.id) ? ' off' : ''}`}>
       <header>
-        <b>{b.date.replace(/-/g, '.')} ачилт</b>
+        {choose && !b.paidAt
+          ? <label className="cb-pick"><input type="checkbox" checked={!off.has(b.id)} onChange={() => toggle(b.id)} /><b>{b.date.replace(/-/g, '.')} ачилт</b></label>
+          : <b>{b.date.replace(/-/g, '.')} ачилт</b>}
         <span className={`cb-badge s-${b.status}`}>{STATUS[b.status]}</span>
       </header>
       <div className="cb-meta">
@@ -63,7 +69,7 @@ export default function CargoEmcBills() {
         <b className="cb-amt">{mnt(b.amountMnt)}</b>
         {b.paidAt
           ? <span className="cb-paid"><CheckCircle2 size={14} /> {b.paidBy === 'QPay' ? 'QPay' : 'Төлсөн'} · {when(b.paidAt)}</span>
-          : <span className="cb-act"><small>{b.status === 'overdue' ? 'Хугацаа хэтэрсэн' : `${when(b.dueAt)} хүртэл`}</small>{data?.qpay && <button type="button" className="btn btn-sm" onClick={() => setPay(b)}>QPay-ээр төлөх</button>}</span>}
+          : <span className="cb-act"><small>{b.status === 'overdue' ? 'Хугацаа хэтэрсэн' : `${when(b.dueAt)} хүртэл`}</small>{data?.qpay && <button type="button" className={`${choose ? 'btn-ghost' : 'btn'} btn-sm`} onClick={() => setPay(b)}>{choose ? 'Зөвхөн үүнийг төлөх' : 'QPay-ээр төлөх'}</button>}</span>}
       </footer>
     </article>
   )
@@ -86,17 +92,31 @@ export default function CargoEmcBills() {
           <div className={data.totals.overdue ? 'bad' : ''}><small>Хоцорсон</small><b>{mnt(data.totals.overdue)}</b></div>
         </div>
       )}
-      {data?.qpay && open.length > 1 && (
-        <button type="button" className="btn cb-all" onClick={() => setPay('all')}><span>Бүгдийг нэг дор төлөх · {mnt(data.totals.unpaid)}</span><small>{open.length} тооцоо · нэг QPay</small></button>
-      )}
       {data && !data.qpay && open.length > 0 && <p className="cb-info">QPay хараахан холбогдоогүй — EMC-ийн дансанд шилжүүлээд мэдэгдэнэ үү.</p>}
       {!data && !error ? <p className="empty">Ачаалж байна…</p> : data && !data.bills.length ? <p className="empty">Одоогоор тооцоо алга.</p> : data && (
         <>
-          {open.length > 0 && <><h2 className="cb-h">Төлөх ({open.length})</h2><div className="cb-grid">{open.map(card)}</div></>}
+          {open.length > 0 && (
+            <section>
+              <div className="cb-hrow">
+                <h2 className="cb-h">Төлөх ({open.length})</h2>
+                {choose && <button type="button" className="btn-ghost btn-sm" onClick={() => setOff(picked.length === open.length ? new Set(open.map(b => b.id)) : new Set())}>{picked.length === open.length ? 'Бүгдийг болиулах' : 'Бүгдийг сонгох'}</button>}
+              </div>
+              {choose && <p className="cb-hint">Одоо төлөхгүй тооцооныхоо чагтыг болиулаарай, жишээ нь ачаа нь ирээгүй бол.</p>}
+              <div className="cb-grid">{open.map(card)}</div>
+              {choose && (
+                <div className="cb-bar" role="region" aria-label="Сонгосон тооцоо төлөх">
+                  <button type="button" className="btn cb-all" disabled={!picked.length} onClick={() => setPay(picked.length === 1 ? picked[0] : picked.map(b => b.id))}>
+                    {picked.length ? <><span>QPay-ээр төлөх · {mnt(pickedSum)}</span><small>{picked.length === open.length ? `Бүх ${open.length} тооцоо` : `${open.length}-аас ${picked.length} тооцоо сонгосон`}</small></> : <span>Төлөх тооцоогоо сонгоно уу</span>}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
           {paid.length > 0 && <><h2 className="cb-h">Төлсөн ({paid.length})</h2><div className="cb-grid">{paid.map(card)}</div></>}
         </>
       )}
-      {pay && <PayModal b={pay} onClose={() => setPay(null)} onPaid={() => { setPay(null); void load() }} />}
+      {choose && <div className="cb-space" />}
+      {pay && <PayModal b={pay} onClose={() => { setPay(null); void load() }} onPaid={() => { setPay(null); void load() }} />}
       {photo && (
         <div className="cb-modal dark" onClick={() => setPhoto(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -107,16 +127,16 @@ export default function CargoEmcBills() {
   )
 }
 
-// b === 'all' — төлөөгүй бүх тооцоо нэг QPay нэхэмжлэхээр
-function PayModal({ b, onClose, onPaid }: { b: Bill | 'all'; onClose: () => void; onPaid: () => void }) {
-  const all = b === 'all'
-  const key = all ? 'all' : b.id
+// b нь id-ууд бол сонгосон тооцоонууд нэг QPay нэхэмжлэхээр
+function PayModal({ b, onClose, onPaid }: { b: Bill | number[]; onClose: () => void; onPaid: () => void }) {
+  const all = Array.isArray(b)
+  const key = all ? b.join() : b.id
   const [st, setSt] = useState<{ url?: string; error?: string; payId?: number; count?: number; amount?: number } | null>(null)
   const paidRef = useRef(onPaid)
   paidRef.current = onPaid
   useEffect(() => {
     let dead = false
-    fetch('/api/admin/emc-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all ? { all: true } : { id: (b as Bill).id }) })
+    fetch('/api/admin/emc-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all ? { ids: b } : { id: b.id }) })
       .then(async r => { const j = await r.json().catch(() => ({})); if (!dead) setSt(r.ok ? j : { error: j.error || 'Алдаа' }) })
       .catch(() => { if (!dead) setSt({ error: 'Холболтын алдаа' }) })
     return () => { dead = true }
@@ -135,7 +155,7 @@ function PayModal({ b, onClose, onPaid }: { b: Bill | 'all'; onClose: () => void
   }, [st?.url, st?.payId, key]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="cb-modal" role="dialog" aria-modal="true">
-      <div className="card" style={{ width: '100%', maxWidth: 360, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+      <div className="card" style={{ width: '100%', maxWidth: 360, padding: '1rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="Хаах"><X size={16} /></button></div>
         <b>{all ? `EMC ачилт · ${st?.count ?? '…'} тооцоо нэг дор` : `EMC ачилт · ${(b as Bill).date.replace(/-/g, '.')}`}</b>
         <div style={{ fontSize: '1.8rem', fontWeight: 800 }}>{all ? (st?.amount != null ? mnt(st.amount) : '…') : mnt((b as Bill).amountMnt)}</div>
@@ -157,7 +177,15 @@ const CSS = `
 .cb-sum .bad{border-color:var(--danger)}.cb-sum .bad b{color:var(--danger)}
 .cb-notice{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem;margin-top:.7rem;padding:.65rem .85rem;border-radius:12px;background:var(--accent-light)}
 .cb-notice small{color:var(--muted);font-size:.76rem}.cb-notice p{margin:.1rem 0 0;white-space:pre-line;overflow-wrap:anywhere}
-.cb-all{width:100%;padding:.7rem .8rem;font-size:1rem;margin-bottom:.6rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;white-space:normal;line-height:1.25}
+.cb-hrow{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+.cb-hint{margin:-.2rem 0 .6rem;color:var(--muted);font-size:.85rem}
+.cb-pick{display:inline-flex;align-items:center;gap:.55rem;cursor:pointer;padding:.3rem .4rem .3rem 0;margin:-.3rem 0}
+.cb-pick input{width:20px;height:20px;margin:0;accent-color:var(--accent);flex-shrink:0;cursor:pointer}
+.cb-card.off{background:transparent;border-style:dashed}.cb-card.off .cb-amt{color:var(--muted)}
+.cb-bar{position:fixed;left:0;right:0;bottom:0;z-index:90;padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom));background:var(--nav-bg);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border)}
+.cb-bar .cb-all{max-width:560px;margin:0 auto}
+.cb-space{height:84px}
+.cb-all{width:100%;padding:.7rem .8rem;font-size:1rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;white-space:normal;line-height:1.25}
 .cb-all small{font-size:.78rem;font-weight:500;opacity:.9}
 .cb-info{padding:.6rem .8rem;border-radius:10px;background:var(--surface2);font-size:.88rem}
 .cb-h{font-size:1rem;margin:1rem 0 .5rem}
@@ -180,5 +208,5 @@ const CSS = `
 .cb-paid{display:inline-flex;align-items:center;gap:.25rem;color:var(--green);font-weight:700;font-size:.82rem}
 .cb-modal{position:fixed;inset:0;z-index:2500;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}
 .cb-modal.dark{background:rgba(0,0,0,.88)}
-@media (max-width:640px){.cb-grid{grid-template-columns:1fr}}
+@media (max-width:640px){.cb-grid{grid-template-columns:1fr}.cb-bar{bottom:calc(58px + env(safe-area-inset-bottom));padding:.5rem 1rem}}
 `

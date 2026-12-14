@@ -93,16 +93,20 @@ export async function startBillPay(billId: number, targetCargoId: number): Promi
   return { url: inv.url }
 }
 
-/** «Бүгдийг төлөх» — төлөөгүй бүх тооцоог нэг QPay нэхэмжлэхээр. 30 мин дотор ижил тооцоонуудтай бол хуучныг ашиглана */
-export async function startAllBillPay(targetCargoId: number): Promise<{ url: string; payId: number; count: number; amount: number } | { error: string; status: number }> {
+/** Төлөөгүй бүх (эсвэл ids — сонгосон) тооцоог нэг QPay нэхэмжлэхээр. 30 мин дотор ижил тооцоонуудтай бол хуучныг ашиглана */
+export async function startAllBillPay(targetCargoId: number, ids?: number[]): Promise<{ url: string; payId: number; count: number; amount: number } | { error: string; status: number }> {
   const acc = emcBylAccount()
   if (!acc) return { error: 'QPay одоохондоо тохируулагдаагүй. EMC-тэй холбогдоно уу', status: 503 }
-  const open = await prisma.emcBill.findMany({ where: { targetCargoId, paidAt: null }, select: { id: true, amountMnt: true }, orderBy: { id: 'asc' } })
+  const open = await prisma.emcBill.findMany({ where: { targetCargoId, paidAt: null, ...(ids ? { id: { in: ids } } : {}) }, select: { id: true, amountMnt: true }, orderBy: { id: 'asc' } })
+  // Сонгосноос зөрүүтэй дүнгээр чимээгүй нэхэмжлэхгүй
+  if (ids && open.length !== ids.length) return { error: 'Сонгосон тооцооны зарим нь төлөгдсөн эсвэл өөрчлөгдсөн байна. Дахин сонгоно уу', status: 409 }
   if (!open.length) return { error: 'Төлөх тооцоо алга', status: 409 }
   const snap = open.map(b => ({ id: b.id, amount: b.amountMnt }))
   const amount = snap.reduce((a, b) => a + b.amount, 0)
-  const recent = await prisma.emcBillPay.findFirst({ where: { targetCargoId, paidAt: null, url: { not: null }, createdAt: { gt: new Date(Date.now() - REUSE_MS) } }, orderBy: { id: 'desc' } })
-  if (recent && JSON.stringify(recent.bills) === JSON.stringify(snap)) return { url: recent.url!, payId: recent.id, count: snap.length, amount }
+  const recents = await prisma.emcBillPay.findMany({ where: { targetCargoId, paidAt: null, url: { not: null }, createdAt: { gt: new Date(Date.now() - REUSE_MS) } }, orderBy: { id: 'desc' }, take: 20 })
+  const key = (x: unknown) => (x as { id: number; amount: number }[]).map(b => `${b.id}:${b.amount}`).join()
+  const recent = recents.find(p => key(p.bills) === key(snap))
+  if (recent) return { url: recent.url!, payId: recent.id, count: snap.length, amount }
   const pay = await prisma.emcBillPay.create({ data: { targetCargoId, bills: snap, amountMnt: amount } })
   const cargo = await prisma.cargo.findUnique({ where: { id: targetCargoId }, select: { name: true } })
   const inv = await createInvoice({ amount, description: `EMC ачилт · ${snap.length} тооцоо · ${cargo?.name ?? ''}`, clientReferenceId: `aicargo-emcall-${pay.id}-${Date.now().toString(36)}` }, acc)

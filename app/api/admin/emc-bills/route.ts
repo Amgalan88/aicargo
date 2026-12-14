@@ -1,5 +1,5 @@
 // Группийн каргоны админ: EMC-ээс ирсэн ачилтын тооцоо. GET — жагсаалт (?refresh=id — QPay төлөгдсөн эсэх);
-// POST { id } — QPay холбоос (EMC-ийн Byl)
+// POST { id } — нэг, { ids } — сонгосон хэд хэдэн, { all } — бүх тооцооны QPay холбоос (EMC-ийн Byl)
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getVerifiedUserFromRequest, unauthorized, forbidden } from '@/lib/auth'
@@ -36,9 +36,14 @@ export async function POST(req: NextRequest) {
   const g = await guard(req); if ('error' in g) return g.error
   const body = await req.json().catch(() => ({}))
   try {
-    // «Бүгдийг төлөх» — төлөөгүй бүх тооцоо нэг нэхэмжлэхээр
-    if (body?.all) {
-      const a = await startAllBillPay(g.cargoId)
+    // Сонгосон (эсвэл төлөөгүй бүх) тооцоо нэг нэхэмжлэхээр
+    if (body?.all || body?.ids !== undefined) {
+      let ids: number[] | undefined
+      if (body.ids !== undefined) {
+        ids = Array.isArray(body.ids) ? [...new Set<number>(body.ids)] : []
+        if (!ids.length || ids.length > 200 || !ids.every(x => Number.isInteger(x) && x > 0)) return NextResponse.json({ error: 'Төлөх тооцоогоо сонгоно уу' }, { status: 400 })
+      }
+      const a = await startAllBillPay(g.cargoId, ids)
       if ('error' in a) return NextResponse.json({ error: a.error }, { status: a.status })
       return NextResponse.json(a)
     }
