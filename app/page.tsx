@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma'
 import LandingClient from './LandingClient'
 import MarketingLanding from './MarketingLanding'
 import { EMC_SLUG, emcCargoId } from '@/lib/emc'
+import { EMC_BILLS_PATH, warehouseOnly } from '@/lib/emc-access'
 
 const landingFont = Manrope({
   subsets: ['cyrillic', 'latin'],
@@ -36,10 +37,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       // Батч горимт каргогийн админ УБ руу ачигдсан хуудсаар эхэлнэ
       let batchMode = false
       if (user.cargoId) {
-        const c = await (prisma.cargo as any).findUnique({ where: { id: user.cargoId }, select: { batchEnabled: true, slug: true } })
+        const c = await (prisma.cargo as any).findUnique({ where: { id: user.cargoId }, select: { batchEnabled: true, slug: true, groupId: true, paidUntil: true } })
         batchMode = !!c?.batchEnabled
         // emc.aicargo.mn — том багц ачааны тусдаа хуудас
         if (c?.slug === EMC_SLUG) redirect('/admin/emc')
+        // Вэбийн төлбөр дуусаж хаагдсан группийн карго — нээлттэй үлдсэн EMC тооцоо руу
+        if (c && warehouseOnly({ hasGroup: !!c.groupId, slug: c.slug, paidUntil: c.paidUntil })) redirect(EMC_BILLS_PATH)
       }
       redirect(batchMode ? '/admin/batches' : '/admin/import')
     }

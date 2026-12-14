@@ -18,14 +18,45 @@ export async function groupCargos() {
   return cs.map(c => ({ id: c.id, name: c.name, group: (c.group?.name ?? '').replace(/\s*aguulah$/i, '') }))
 }
 
-/** Каргоны админууд (ажилтан админ ч) — push + и-мэйл. Алдаа гарсан ч үндсэн үйлдлийг зогсоохгүй */
-export async function notifyCargoAdmins(cargoId: number, title: string, body: string) {
-  const admins = await prisma.user.findMany({ where: { cargoId, role: 'ADMIN' }, select: { id: true, email: true } })
-  if (!admins.length) return
-  await Promise.allSettled([
-    sendPushToUsers(admins.map(a => ({ userId: a.id, payload: { title, body, url: '/admin/emc-bills', tag: 'emc-bill' } }))),
-    ...admins.filter(a => a.email).map(a => sendEmcEmail(a.email!, title, body, 'EMC · Эрээн', 'https://www.aicargo.mn/admin/emc-bills')),
-  ]).then(rs => rs.forEach(r => { if (r.status === 'rejected') console.error('[emc-bill-notify]', r.reason) }))
+type CargoAdmin = { id: number; email: string | null; home: boolean }
+/** Каргонуудын админууд: өөрийн админ, ажилтан админ, мөн олон карготой эзэмшигч */
+async function adminsOf(cargoIds: number[]): Promise<Map<number, CargoAdmin[]>> {
+  const out = new Map<number, CargoAdmin[]>(cargoIds.map(id => [id, []]))
+  if (!cargoIds.length) return out
+  const users = await prisma.user.findMany({
+    where: { role: 'ADMIN', OR: [{ cargoId: { in: cargoIds } }, { isStaffAdmin: false, ownedCargos: { some: { cargoId: { in: cargoIds } } } }] },
+    select: { id: true, email: true, cargoId: true, isStaffAdmin: true, ownedCargos: { select: { cargoId: true } } },
+  })
+  for (const u of users) {
+    out.get(u.cargoId)?.push({ id: u.id, email: u.email, home: true })
+    if (!u.isStaffAdmin) for (const l of u.ownedCargos) if (l.cargoId !== u.cargoId) out.get(l.cargoId)?.push({ id: u.id, email: u.email, home: false })
+  }
+  return out
+}
+
+export type Reach = { push: boolean; email: boolean }
+/** Каргод мэдэгдэл хүрэх эсэх — мэдэгдлээ асаасан төхөөрөмж, и-мэйл бүртгэлтэй юу */
+export async function cargoReach(cargoIds: number[]): Promise<Map<number, Reach>> {
+  const admins = await adminsOf(cargoIds)
+  const ids = [...new Set([...admins.values()].flat().map(a => a.id))]
+  const subs = new Set((await prisma.pushSubscription.findMany({ where: { userId: { in: ids } }, select: { userId: true }, distinct: ['userId'] })).map(s => s.userId))
+  return new Map([...admins].map(([id, as]) => [id, { push: as.some(a => subs.has(a.id)), email: as.some(a => !!a.email) }]))
+}
+
+/** Каргоны админууд (ажилтан админ ч) — push + и-мэйл. Вэбийн төлбөр дууссан каргод ч илгээнэ.
+ *  Алдаа гарсан ч үндсэн үйлдлийг зогсоохгүй. Буцаах утга: бодитоор хүрсэн эсэх */
+export async function notifyCargoAdmins(cargoId: number, title: string, body: string, tag = 'emc-bill'): Promise<Reach> {
+  const [cargo, map] = await Promise.all([prisma.cargo.findUnique({ where: { id: cargoId }, select: { slug: true } }), adminsOf([cargoId])])
+  const admins = map.get(cargoId) ?? []
+  if (!cargo || !admins.length) return { push: false, email: false }
+  const link = `https://${cargo.slug}.aicargo.mn/admin/emc-bills`
+  // Олон карготой эзэмшигчийн утас өөр каргоных нь хаягт бүртгэлтэй байж болно — тэгвэл энэ каргоны бүтэн хаяг
+  const [push, ...mails] = await Promise.allSettled([
+    sendPushToUsers(admins.map(a => ({ userId: a.id, payload: { title, body, url: a.home ? '/admin/emc-bills' : link, tag } }))),
+    ...admins.filter(a => a.email).map(a => sendEmcEmail(a.email!, title, body, 'EMC · Эрээн', link)),
+  ])
+  for (const r of [push, ...mails]) if (r.status === 'rejected') console.error('[emc-bill-notify]', r.reason)
+  return { push: push.status === 'fulfilled' && (push.value as { devices: number } | undefined)?.devices! > 0, email: mails.some(m => m.status === 'fulfilled') }
 }
 
 const REUSE_MS = 30 * 60_000

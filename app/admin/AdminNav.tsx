@@ -16,9 +16,9 @@ import { ADMIN_TUTORIALS, withVideo } from '@/lib/tutorials'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import { EMC_SLUG } from '@/lib/emc-slug'
 
-type NavLink = { href: string; label: string; short?: string; icon: LucideIcon; count?: number; tuck?: boolean }
+type NavLink = { href: string; label: string; short?: string; icon: LucideIcon; count?: number; alert?: number; tuck?: boolean }
 
-type Counts = { registered: number; ereen: number; arrived: number; batchesShipped: number; batchesArrived: number; linkNew?: number; payTodo?: number }
+type Counts = { registered: number; ereen: number; arrived: number; batchesShipped: number; batchesArrived: number; linkNew?: number; payTodo?: number; emcBills?: number }
 
 // Төлбөрийн хугацааны өнгө — token-оор (шөнийн горимд зохицно)
 function paidInfo(paidUntil?: string | null) {
@@ -39,6 +39,11 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + '/')
 }
 
+// Цэсний баруун дээд буланд жижиг улаан тоо (төлөөгүй EMC тооцоо)
+function AlertDot({ n, className = '' }: { n?: number; className?: string }) {
+  return n ? <sup className={`an-alert ${className}`} aria-label={`${n} төлөөгүй`}>{n > 99 ? '99+' : n}</sup> : null
+}
+
 export default function AdminNav({
   cargoName,
   logoUrl,
@@ -52,6 +57,7 @@ export default function AdminNav({
   promoEnabled,
   payEnabled,
   myCargos,
+  limited,
 }: {
   cargoName?: string
   logoUrl?: string
@@ -70,6 +76,8 @@ export default function AdminNav({
   payEnabled?: boolean
   // Нэг эзэмшигч — олон карго: эзэмшдэг каргонууд (2+ бол солих товч)
   myCargos?: SwitchCargo[]
+  // Вэбийн төлбөр дууссан группийн карго: зөвхөн Эрээний агуулахын хуудсууд (lib/emc-access)
+  limited?: boolean
 }) {
   const pathname = usePathname()
   // Шинэ линк захиалга ирэхэд (LinkOrderAlert) цэсний тоог шинэчилнэ
@@ -104,6 +112,22 @@ export default function AdminNav({
     setSheetOpen(false)
     setPaidOpen(false)
   }, [pathname])
+
+  // EMC тооцооны тоо: минут тутам (цонх харагдаж байвал), буцаж ирэхэд, тооцооны хуудас өөрөө мэдэгдэхэд
+  const watchEmc = !!hasGroup && cargoSlug !== EMC_SLUG
+  useEffect(() => {
+    if (!watchEmc) return
+    const set = (n: unknown) => { if (typeof n === 'number') setCounts(c => c && { ...c, emcBills: n }) }
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      fetch('/api/admin/counts?only=emc').then(r => r.ok ? r.json() : null).then(d => set(d?.emcBills)).catch(() => {})
+    }
+    const onCount = (e: Event) => set((e as CustomEvent).detail)
+    const t = setInterval(refresh, 60_000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('emc-bills-count', onCount)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('emc-bills-count', onCount) }
+  }, [watchEmc])
 
   // Каргогийн өөрийн шошго — хуудас солигдох бүрт болон Тохиргоо хадгалагдмагц дахин татна.
   // Хоосолсон бол (null) анхдагч нэр рүү буцна.
@@ -154,7 +178,7 @@ export default function AdminNav({
     ...(dispatchEnabled && !batchEnabled ? [{ href: '/admin/dispatch', label: 'Тулгалт', icon: Truck, tuck: payEnabled }] : []),
     // Группт (Эрээний агуулах) багтдаг каргод «Эрээн нэр дугааргүй» үндсэн мөрөнд, «Хэрэглэгчид» «Бусад» руу
     // «EMC тооцоо» нь «Эрээн нэр дугааргүй»-н ард, үндсэн мөрөнд — харахад амар
-    ...(hasGroup ? [{ href: '/admin/ereen-nameless', label: 'Эрээн нэр дугааргүй', icon: Images }, { href: '/admin/emc-bills', label: 'EMC тооцоо', icon: Receipt }] : [{ href: '/admin/users', label: 'Хэрэглэгчид', icon: Users }]),
+    ...(hasGroup ? [{ href: '/admin/ereen-nameless', label: 'Эрээн нэр дугааргүй', icon: Images }, { href: '/admin/emc-bills', label: 'EMC тооцоо', icon: Receipt, alert: counts?.emcBills }] : [{ href: '/admin/users', label: 'Хэрэглэгчид', icon: Users }]),
     // Группийн + QPay-тэй каргод цэс дүүрдэг — дунд дэлгэцэд «Линк захиалга» «Бусад» руу
     ...(linkOrders ? [{ href: '/admin/link-orders', label: 'Линк захиалга', icon: ShoppingCart, count: counts?.linkNew, tuck: payEnabled && hasGroup }] : []),
     ...(payEnabled ? [{ href: '/admin/payments', label: 'QPay төлбөр', icon: QrCode, count: counts?.payTodo }] : []),
@@ -184,6 +208,17 @@ export default function AdminNav({
     flow.push({ href: "/admin/emc/settings", label: "Тохиргоо", short: "Тохиргоо", icon: Settings })
     more.splice(0, more.length, ...more.filter(l => l.href === "/admin/audit-log"))
   }
+  if (limited) {
+    flow.splice(0, flow.length,
+      { href: '/admin/emc-bills', label: 'EMC тооцоо', icon: Receipt, alert: counts?.emcBills },
+      { href: '/admin/ereen-nameless', label: 'Эрээн нэр дугааргүй', short: 'Нэр дугааргүй', icon: Images },
+      { href: '/admin/billing', label: 'Вэб сунгах', icon: CalendarClock },
+    )
+    primaryExtra.splice(0, primaryExtra.length)
+    more.splice(0, more.length)
+  }
+  // «Бусад», утасны «Цэс» дотор орсон цэсний анхааруулга (EMC тооцоо) гадна талд нь харагдана
+  const extraAlert = primaryExtra.reduce((a, l) => a + (l.alert ?? 0), 0)
   const activeMore = more.find(l => isActive(pathname, l.href))
   const activeExtra = primaryExtra.some(l => isActive(pathname, l.href))
 
@@ -221,10 +256,11 @@ export default function AdminNav({
     return () => ro.disconnect()
   }, [fitKey])
   const isAuto = (href: string) => autoHidden.includes(href)
+  const autoAlert = primaryExtra.some(l => l.alert && isAuto(l.href))
   const activeAuto = primaryExtra.some(l => isAuto(l.href) && isActive(pathname, l.href))
 
   // Утасны доод таб: урсгалын сүүлийн 4 (өдөр тутмын үйлдэл) + "Цэс"
-  const mobileTabs = batchEnabled ? flow : flow.slice(1)
+  const mobileTabs = batchEnabled || limited ? flow : flow.slice(1)
 
   function copyInvite() {
     if (!cargoSlug) return
@@ -244,7 +280,7 @@ export default function AdminNav({
   return (
     <header className="an">
       <div className="an-top header-accent">
-        <Link href={batchEnabled ? '/admin/batches' : '/admin/import'} className="an-logo">
+        <Link href={limited ? '/admin/emc-bills' : batchEnabled ? '/admin/batches' : '/admin/import'} className="an-logo">
           <NavLogo name={cargoName} logoUrl={logoUrl} />
         </Link>
         {myCargos && myCargos.length > 1 && <CargoSwitcher cargos={myCargos} currentSlug={cargoSlug} />}
@@ -280,18 +316,18 @@ export default function AdminNav({
               )}
             </div>
           )}
-          {cargoSlug && (
+          {cargoSlug && !limited && (
             <button className="an-act an-hide-sm" onClick={copyInvite} title="Хэрэглэгчдэд илгээх урилгын линк хуулах" aria-label="Урилгын линк хуулах">
               {copied ? <Check size={18} strokeWidth={2.2} style={{ color: 'var(--green)' }} /> : <Link2 size={18} strokeWidth={2} />}
               <span>{copied ? 'Хуулсан' : 'Урилга'}</span>
             </button>
           )}
           <ThemeToggle labeled />
-          <Link href="/admin/notifications" className="an-act" aria-label={`Мэдэгдэл${unread ? ` (${unread} уншаагүй)` : ''}`} title="Мэдэгдэл">
+          {!limited && <Link href="/admin/notifications" className="an-act" aria-label={`Мэдэгдэл${unread ? ` (${unread} уншаагүй)` : ''}`} title="Мэдэгдэл">
             <Bell size={18} strokeWidth={2} />
             {unread > 0 && <b className="an-act-badge">{unread > 99 ? '99+' : unread}</b>}
             <span>Мэдэгдэл</span>
-          </Link>
+          </Link>}
           <i className="an-act-sep" aria-hidden />
           <button className="an-act" onClick={logout} title="Гарах" aria-label="Гарах">
             <LogOut size={18} strokeWidth={2} />
@@ -312,11 +348,12 @@ export default function AdminNav({
                 <span className="an-lbl-full">{l.label}</span>
                 <span className="an-lbl-short">{l.short ?? l.label}</span>
                 {!!l.count && <span className="an-count">{l.count > 999 ? '999+' : l.count}</span>}
+                <AlertDot n={l.alert} />
               </Link>
             )
           })}
         </div>
-        <span className="an-sep" aria-hidden />
+        {!limited && <span className="an-sep" aria-hidden />}
         {primaryExtra.map(l => {
           const on = isActive(pathname, l.href)
           const Icon = l.icon
@@ -324,13 +361,15 @@ export default function AdminNav({
             <Link key={l.href} href={l.href} className={`an-link an-extra${l.tuck ? ' an-tuck' : ''}${isAuto(l.href) ? ' an-autohide' : ''}${on ? ' on' : ''}`} data-href={l.href} aria-current={on ? 'page' : undefined}>
               <Icon size={15} strokeWidth={2.2} />{l.label}
               {!!l.count && <span className="an-count">{l.count > 99 ? '99+' : l.count}</span>}
+              <AlertDot n={l.alert} />
             </Link>
           )
         })}
-        <div ref={moreRef} className="an-more" style={{ position: 'relative', flexShrink: 0 }}>
+        {!limited && <div ref={moreRef} className="an-more" style={{ position: 'relative', flexShrink: 0 }}>
           <button className={`an-link${activeMore || activeAuto ? ' on' : ''}${activeExtra ? ' on-tablet' : ''}`} onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen} aria-haspopup="menu">
             {activeMore ? <><activeMore.icon size={15} strokeWidth={2.2} />{activeMore.label}</> : <><Ellipsis size={15} strokeWidth={2.2} />Бусад</>}
             <ChevronDown size={14} strokeWidth={2.2} style={{ transition: 'transform .15s', transform: moreOpen ? 'rotate(180deg)' : 'none' }} />
+            <AlertDot n={extraAlert} className={autoAlert ? '' : 'an-alert-tablet'} />
           </button>
           {moreOpen && (
             <div className="popover" role="menu" style={{ left: 'auto', right: 0 }}>
@@ -340,7 +379,7 @@ export default function AdminNav({
                 return (
                   <Link key={l.href} href={l.href} role="menuitem" className={`popover-item an-more-extra${l.tuck ? ' an-tuck' : ''}${isAuto(l.href) ? ' an-autoshow' : ''}${isActive(pathname, l.href) ? ' active' : ''}`}>
                     <Icon size={16} strokeWidth={2} />{l.label}
-                    {!!l.count && <span className="an-count">{l.count}</span>}
+                    {!!(l.count || l.alert) && <span className={`an-count${l.alert ? ' bad' : ''}`}>{l.count || l.alert}</span>}
                   </Link>
                 )
               })}
@@ -355,7 +394,7 @@ export default function AdminNav({
               })}
             </div>
           )}
-        </div>
+        </div>}
       </nav>
 
       {/* ── Утасны доод таб ── */}
@@ -367,16 +406,16 @@ export default function AdminNav({
             <Link key={l.href} href={l.href} className={`an-tab${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined}>
               <span className="an-tab-icon">
                 <Icon size={20} strokeWidth={on ? 2.4 : 2} />
-                {!!l.count && <span className="an-tab-count">{l.count > 99 ? '99+' : l.count}</span>}
+                {!!(l.count || l.alert) && <span className={`an-tab-count${l.alert ? ' bad' : ''}`}>{(l.count || l.alert)! > 99 ? '99+' : l.count || l.alert}</span>}
               </span>
               {l.short ?? l.label}
             </Link>
           )
         })}
-        <button className={`an-tab${sheetOpen ? ' on' : ''}`} onClick={() => setSheetOpen(true)}>
-          <span className="an-tab-icon"><Ellipsis size={20} strokeWidth={2} /></span>
+        {!limited && <button className={`an-tab${sheetOpen ? ' on' : ''}`} onClick={() => setSheetOpen(true)}>
+          <span className="an-tab-icon"><Ellipsis size={20} strokeWidth={2} />{extraAlert > 0 && <span className="an-tab-count bad">{extraAlert > 99 ? '99+' : extraAlert}</span>}</span>
           Цэс
-        </button>
+        </button>}
       </nav>
 
       {sheetOpen && (
@@ -405,6 +444,7 @@ export default function AdminNav({
                 return (
                   <Link key={l.href} href={l.href} className={`an-sheet-item${isActive(pathname, l.href) ? ' on' : ''}`}>
                     <Icon size={18} strokeWidth={2} /><span>{l.label}</span>
+                    {!!l.alert && <span className="an-count bad">{l.alert}</span>}
                   </Link>
                 )
               })}

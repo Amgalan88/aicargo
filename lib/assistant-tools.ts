@@ -182,7 +182,7 @@ export async function runAssistantTool(db: Db, cargoId: number, name: string, in
         db.notification.count({ where: { cargoId, archived: false, read: false } }),
         db.notification.findMany({ where: { cargoId, archived: false }, orderBy: { createdAt: 'desc' }, take: 10, select: { type: true, title: true, body: true, read: true, createdAt: true } }),
       ])
-      const TYPE: Record<string, string> = { NEW_SHIPMENT: 'шинэ ачаа', CROSS_CARGO: 'өөр каргоны ачаа' }
+      const TYPE: Record<string, string> = { NEW_SHIPMENT: 'шинэ ачаа', CROSS_CARGO: 'өөр каргоны ачаа', EMC: 'EMC (Эрээн) мэдэгдэл' }
       return { unread, recent: recent.map(n => ({ type: TYPE[n.type] ?? n.type, title: n.title, body: short(n.body, 160), read: n.read, at: ubTime(n.createdAt) })), where: 'Дээд талын «Мэдэгдэл» (хонх)' }
     }
 

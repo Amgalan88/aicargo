@@ -89,7 +89,7 @@ export function AppSettingsRows({ t }: { t: T }) {
   )
 }
 
-function InstallSheet({ t, mode, onClose }: { t: T; mode: string; onClose: () => void }) {
+export function InstallSheet({ t, mode, onClose }: { t: T; mode: string; onClose: () => void }) {
   return (
     <div className="ins-bg" onClick={onClose}>
       <div className="ins" role="dialog" aria-modal="true" aria-label={t.installTitle} onClick={e => e.stopPropagation()}>

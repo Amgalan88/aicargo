@@ -5,6 +5,7 @@ import { Redis } from '@upstash/redis'
 import { prisma } from '@/lib/prisma'
 import { signToken, setAuthCookie } from '@/lib/auth'
 import { isLinkedOwner } from '@/lib/multi-cargo'
+import { EMC_BILLS_PATH, warehouseOnly } from '@/lib/emc-access'
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL!,
@@ -73,12 +74,15 @@ export async function POST(req: NextRequest) {
 
   // Батч горимт каргогийн админ өөр нүүр хуудастай
   let batchMode = false
+  // Вэбийн төлбөр дуусаж хаагдсан группийн карго шууд EMC тооцоо руу орно (lib/emc-access)
+  let home: string | undefined
   if (user.role === 'ADMIN' && cargoId) {
-    const cargo = await (prisma.cargo as any).findUnique({ where: { id: cargoId }, select: { batchEnabled: true } })
+    const cargo = await (prisma.cargo as any).findUnique({ where: { id: cargoId }, select: { batchEnabled: true, groupId: true, slug: true, paidUntil: true } })
     batchMode = !!cargo?.batchEnabled
+    if (cargo && warehouseOnly({ hasGroup: !!cargo.groupId, slug: cargo.slug, paidUntil: cargo.paidUntil })) home = EMC_BILLS_PATH
   }
 
-  const res = NextResponse.json({ ok: true, role: user.role, batchMode })
+  const res = NextResponse.json({ ok: true, role: user.role, batchMode, home })
   setAuthCookie(res, token)
   return res
 }

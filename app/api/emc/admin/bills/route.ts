@@ -4,7 +4,7 @@ import { v2 as cloudinary } from 'cloudinary'
 import { prisma } from '@/lib/prisma'
 import { emcAdmin } from '@/lib/emc'
 import { validImage } from '@/lib/label-read'
-import { BILL_DUE_MS, billStatus, groupCargos, notifyCargoAdmins, ubToday } from '@/lib/emc-bill'
+import { BILL_DUE_MS, billStatus, cargoReach, groupCargos, notifyCargoAdmins, ubToday } from '@/lib/emc-bill'
 
 export const maxDuration = 60
 
@@ -38,10 +38,11 @@ export async function GET(req: NextRequest) {
     prisma.emcBill.findMany({ where: { cargoId: admin.cargoId, paidAt: null }, select: { targetCargoId: true, amountMnt: true, dueAt: true } }),
   ])
   const names = new Map(cargos.map(c => [c.id, c]))
+  const reach = await cargoReach(cargos.map(c => c.id))
   const overdue = open.filter(b => b.dueAt < now)
   return NextResponse.json({
     bills: bills.map(b => ({ ...b, status: billStatus(b), cargo: names.get(b.targetCargoId) ?? { id: b.targetCargoId, name: '—', group: '' } })),
-    cargos,
+    cargos: cargos.map(c => ({ ...c, reach: reach.get(c.id) })),
     byCargo: Object.values(perCargo.reduce<Record<number, { cargo: { id: number; name: string; group: string }; count: number; unpaid: number; overdue: number; overdueCount: number }>>((m, b) => {
       const e = m[b.targetCargoId] ??= { cargo: names.get(b.targetCargoId) ?? { id: b.targetCargoId, name: '—', group: '' }, count: 0, unpaid: 0, overdue: 0, overdueCount: 0 }
       e.count++; e.unpaid += b.amountMnt
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
     },
   })
   const parts = [volumeM3 ? `${volumeM3} м³` : null, weightKg ? `${weightKg} кг` : null].filter(Boolean).join(' + ')
-  await notifyCargoAdmins(cargo.id, `EMC ачилтын тооцоо · ${mnt(amountMnt)}`, `${date} ачилт${parts ? ` (${parts})` : ''} — 24 цагийн дотор төлнө үү`)
-  return NextResponse.json({ ok: true, id: bill.id })
+  const openCount = await prisma.emcBill.count({ where: { targetCargoId: cargo.id, paidAt: null } })
+  const reached = await notifyCargoAdmins(cargo.id, `EMC ачилтын тооцоо · ${mnt(amountMnt)}`, `${date} ачилт${parts ? ` (${parts})` : ''} — 24 цагийн дотор төлнө үү${openCount > 1 ? ` · нийт ${openCount} тооцоо төлөөгүй` : ''}`)
+  return NextResponse.json({ ok: true, id: bill.id, reached: reached.push || reached.email })
 }
