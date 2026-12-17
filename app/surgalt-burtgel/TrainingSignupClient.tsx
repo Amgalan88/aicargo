@@ -89,7 +89,7 @@ export default function TrainingSignupClient({ full }: { full: string[] }) {
             <h2>Суудал баталгаажлаа!</h2>
             <p><b>{TRAINING.dateLabel}, {chosen?.timeLabel}</b> · {paidPhone}</p>
             <p><Place /></p>
-            <p className="tr-sub">Ирэхдээ энэ утасны дугаараа хэлээрэй.</p>
+            <p className="tr-sub">Ирэхдээ энэ утасны дугаараа хэлээрэй. Хаяг, цагаа мартахгүйн тулд дэлгэцийн зургийг нь аваарай.</p>
             <button type="button" className="btn-ghost btn-sm" onClick={again}>Өөр дугаар бүртгүүлэх</button>
           </div>
         ) : state === 'waiting' ? (
