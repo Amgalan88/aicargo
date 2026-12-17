@@ -29,7 +29,11 @@ export async function GET(req: NextRequest) {
     ...(status === 'paid' ? { paidAt: { not: null } } : status === 'unpaid' ? { paidAt: null, dueAt: { gte: now } } : status === 'overdue' ? { paidAt: null, dueAt: { lt: now } } : {}),
   }
   const [bills, cargos, open, last, perCargo] = await Promise.all([
-    prisma.emcBill.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 300 }),
+    // Төлөөгүй нь бүгд, төлсөн нь сүүлд төлөгдсөн 300 — хуучин өр жагсаалтаас хэзээ ч унахгүй
+    Promise.all([
+      prisma.emcBill.findMany({ where: { AND: [where, { paidAt: null }] }, orderBy: [{ date: 'desc' }, { id: 'desc' }] }),
+      prisma.emcBill.findMany({ where: { AND: [where, { paidAt: { not: null } }] }, orderBy: [{ paidAt: 'desc' }, { id: 'desc' }], take: 300 }),
+    ]).then(([a, b]) => [...a, ...b].sort((x, y) => y.date.localeCompare(x.date) || y.id - x.id)),
     groupCargos(),
     prisma.emcBill.findMany({ where: { cargoId: admin.cargoId, paidAt: null }, select: { amountMnt: true, dueAt: true } }),
     // Карго бүрт сүүлд хэрэглэсэн үнэ — шинэ тооцоонд автоматаар бөглөнө
