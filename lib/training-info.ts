@@ -1,15 +1,26 @@
 // Сургалтын мэдээлэл (client/server хоёуланд). Дараагийн сургалтад зөвхөн энэ файлыг солино.
+import { BILLING_PHONE } from './billing'
+
+export type TrainingSession = {
+  key: string // TrainingSignup.event
+  startsAt: string
+  timeLabel: string
+  seats: number | null // суудлын тоо; null — хязгааргүй
+}
+
 export const TRAINING = {
-  key: '2026-12-06',
   title: 'Карго хэрхэн нээх вэ?',
-  slogan: 'Бидэнд таны бизнесийн бүх л гарц шийдэл бий',
-  startsAt: '2026-12-06T19:00:00+08:00',
-  hours: 2,
-  price: 55_000,
-  linkAt: '18:40',
-  platform: 'Google Meet',
-  dateLabel: '12 сарын 6, Ням',
-  timeLabel: '19:00–21:00',
+  format: 'Танхимын сургалт',
+  slogan: 'Шинэ он, шинэ бизнес, шинэ боломж',
+  intro: 'Карго нээх алхмуудыг бодит жишээн дээр сурна',
+  dateLabel: '12 сарын 19, Бямба',
+  price: 10_000, // суудал баталгаажуулах төлбөр
+  place: '', // танхимын хаяг; хоосон бол утсаар лавлахыг хэлнэ
+  phone: BILLING_PHONE, // лавлах утас
+  sessions: [
+    { key: '2026-12-19-11', startsAt: '2026-12-19T11:00:00+08:00', timeLabel: '11:00', seats: null },
+    { key: '2026-12-19-14', startsAt: '2026-12-19T14:00:00+08:00', timeLabel: '14:00', seats: null },
+  ] as TrainingSession[],
   agenda: [
     ['Байршил', 'Ойрхон, олон жил солихгүй газраа сонгох'],
     ['Эрээний гэрээ', 'Агуулахтай хэрхэн тохирох, юуг анхаарах'],
@@ -22,8 +33,13 @@ export const TRAINING = {
   ] as [string, string][],
 }
 
-const START = new Date(TRAINING.startsAt).getTime()
-/** Бүртгэл сургалт эхэлснээс хойш 30 минут хүртэл нээлттэй */
-export const trainingRegistrationOpen = (now = Date.now()) => now < START + 30 * 60_000
-/** Нүүр хуудсанд сургалт дуустал харагдана */
-export const trainingVisible = (now = Date.now()) => now < START + TRAINING.hours * 3600_000
+/** Өмнөх сургалтууд — super admin-д жагсаалт нь үлдэнэ */
+export const PAST_TRAININGS = [{ key: '2026-12-06', label: '12/06 онлайн' }]
+
+const at = (s: TrainingSession) => new Date(s.startsAt).getTime()
+export const trainingSession = (key: string) => TRAINING.sessions.find(s => s.key === key) ?? null
+/** Бүртгэл тухайн цаг эхлэх хүртэл нээлттэй */
+export const sessionOpen = (s: TrainingSession, now = Date.now()) => now < at(s)
+export const openSessions = (now = Date.now()) => TRAINING.sessions.filter(s => sessionOpen(s, now))
+/** Нүүр хуудсанд сүүлийн цаг эхлэх хүртэл харагдана */
+export const trainingVisible = (now = Date.now()) => openSessions(now).length > 0

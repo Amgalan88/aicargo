@@ -3193,6 +3193,12 @@ p, .sc-note, .lp-lead, .lp-faq-body, .empty-state p, .sys-page-text, .al-detail,
 .tr-done { padding: 1.6rem 1.2rem; display: grid; gap: 0.6rem; justify-items: center; text-align: center; color: var(--text); }
 .tr-done svg { color: var(--green); }
 .tr-done h2 { margin: 0; font-size: 1.4rem; }
+.tr-times { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 0.2rem 0 0.4rem; }
+.tr-times button { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 0.75rem 0.5rem; border: 2px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.tr-times button b { font-size: 1.35rem; line-height: 1.2; }
+.tr-times button small { color: var(--muted); font-size: 0.78rem; }
+.tr-times button.on { border-color: var(--accent); background: var(--accent-light); }
+.tr-times button:disabled { opacity: 0.5; cursor: not-allowed; }
 .tr-agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
 .tr-agenda li { display: flex; gap: 0.7rem; align-items: flex-start; }
 .tr-agenda b { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem; background: var(--accent); color: var(--on-accent); }

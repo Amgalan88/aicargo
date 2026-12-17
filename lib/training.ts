@@ -3,20 +3,32 @@
 import crypto from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { createInvoice, getInvoice } from '@/lib/byl'
-import { TRAINING } from '@/lib/training-info'
+import { TRAINING, trainingSession, type TrainingSession } from '@/lib/training-info'
 
 const REUSE_MS = 30 * 60_000
 
-export async function startTrainingSignup(phone: string) {
-  const event = TRAINING.key
+/** Дүүрсэн эсэх: төлсөн + сүүлийн 30 минутад төлж буй (утсаар давхардуулахгүй). exceptPhone — өөрийнх нь барьсан суудал тооцогдохгүй */
+export async function sessionFull(s: TrainingSession, exceptPhone?: string): Promise<boolean> {
+  if (s.seats == null) return false
+  const held = await prisma.trainingSignup.findMany({
+    where: { event: s.key, ...(exceptPhone ? { phone: { not: exceptPhone } } : {}), OR: [{ status: 'PAID' }, { status: 'PENDING', createdAt: { gt: new Date(Date.now() - REUSE_MS) } }] },
+    select: { phone: true }, distinct: ['phone'],
+  })
+  return held.length >= s.seats
+}
+
+export async function startTrainingSignup(phone: string, event: string) {
+  const session = trainingSession(event)
+  if (!session) throw new Error('training session')
   const paid = await prisma.trainingSignup.findFirst({ where: { event, phone, status: 'PAID' } })
   if (paid) return { id: paid.id, secret: paid.secret, status: 'PAID' as const, url: null }
   const open = await prisma.trainingSignup.findFirst({ where: { event, phone, status: 'PENDING', createdAt: { gt: new Date(Date.now() - REUSE_MS) }, url: { not: null } }, orderBy: { id: 'desc' } })
   if (open) return { id: open.id, secret: open.secret, status: 'PENDING' as const, url: open.url }
+  if (await sessionFull(session, phone)) return { full: true as const }
   const row = await prisma.trainingSignup.create({ data: { event, phone, amount: TRAINING.price, secret: crypto.randomBytes(24).toString('hex') } })
   const inv = await createInvoice({
     amount: TRAINING.price,
-    description: `AiCargo сургалт «${TRAINING.title}» · ${TRAINING.dateLabel} ${TRAINING.timeLabel} · ${phone}`,
+    description: `AiCargo ${TRAINING.format.toLowerCase()} «${TRAINING.title}» · ${TRAINING.dateLabel} ${session.timeLabel} · ${phone}`,
     clientReferenceId: `aicargo-tr-${row.id}`,
     dueDate: new Date(Date.now() + 2 * 3600_000),
   })

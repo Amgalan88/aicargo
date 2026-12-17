@@ -1,17 +1,22 @@
 'use client'
-// Сургалтад бүртгүүлэх: утас → SMS баталгаажуулалт → QPay. Төлсөн хүнд сургалтын линк 18:40-д SMS-ээр очно.
+// Танхимын сургалтад суудал баталгаажуулах: цаг сонгох → утас → SMS баталгаажуулалт → QPay.
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CalendarDays, CheckCircle2, Clock, Loader2, MessageSquareText, QrCode } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Clock, Loader2, MapPin, MessageSquareText, QrCode } from 'lucide-react'
 import NavLogo from '@/app/components/NavLogo'
 import PhoneVerify from '@/app/components/PhoneVerify'
-import { TRAINING, trainingRegistrationOpen } from '@/lib/training-info'
+import { TRAINING, openSessions, sessionOpen, trainingSession } from '@/lib/training-info'
 
 type Pay = { id: number; secret: string }
-const KEY = `aicargo-training-${TRAINING.key}`
+const KEY = `aicargo-training-${TRAINING.sessions[0].key}`
 const tg = (n: number) => '₮' + n.toLocaleString('en-US')
 
-export default function TrainingSignupClient() {
+const Place = () => TRAINING.place
+  ? <><MapPin size={15} style={{ verticalAlign: '-3px' }} /> {TRAINING.place}</>
+  : <><MapPin size={15} style={{ verticalAlign: '-3px' }} /> Байршлыг <a href={`tel:${TRAINING.phone}`} style={{ fontWeight: 700, textDecoration: 'underline' }}>{TRAINING.phone}</a> дугаараас лавлаарай.</>
+
+export default function TrainingSignupClient({ full }: { full: string[] }) {
+  const [session, setSession] = useState(() => openSessions().find(s => !full.includes(s.key))?.key ?? '')
   const [phone, setPhone] = useState('')
   const [vid, setVid] = useState<string | null>(null)
   const [pay, setPay] = useState<Pay | null>(null)
@@ -20,7 +25,8 @@ export default function TrainingSignupClient() {
   const [paidPhone, setPaidPhone] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const open = trainingRegistrationOpen()
+  const open = openSessions().length > 0
+  const chosen = trainingSession(session)
 
   useEffect(() => {
     try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.id && s.secret) { setPay(s); setState('waiting') } } catch {}
@@ -36,7 +42,7 @@ export default function TrainingSignupClient() {
       if (r.status === 404) { try { localStorage.removeItem(KEY) } catch {}; setPay(null); setState('form'); return }
       const d = await r.json().catch(() => null)
       if (!d) return
-      setUrl(d.url); setPaidPhone(d.phone)
+      setUrl(d.url); setPaidPhone(d.phone); if (d.session) setSession(d.session)
       if (d.status === 'PAID') setState('paid')
     }
     check()
@@ -47,9 +53,9 @@ export default function TrainingSignupClient() {
   }, [pay, state])
 
   async function submit() {
-    if (!vid || busy) return
+    if (!vid || !session || busy) return
     setBusy(true); setError('')
-    const r = await fetch('/api/training/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, verificationId: vid }) }).catch(() => null)
+    const r = await fetch('/api/training/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, verificationId: vid, session }) }).catch(() => null)
     const d = await r?.json().catch(() => null)
     setBusy(false)
     if (!r?.ok || !d) { setError(d?.error || 'Алдаа гарлаа. Дахин оролдоно уу'); return }
@@ -61,34 +67,36 @@ export default function TrainingSignupClient() {
     window.location.href = d.url
   }
 
-  function again() { try { localStorage.removeItem(KEY) } catch {}; setPay(null); setVid(null); setState('form'); setUrl(null) }
+  function again() { try { localStorage.removeItem(KEY) } catch {}; setPay(null); setVid(null); setState('form'); setUrl(null); setSession(openSessions().find(s => !full.includes(s.key))?.key ?? '') }
 
   return (
     <>
       <nav className="nav"><Link href="/"><NavLogo /></Link><div className="nav-links"><Link href="/" className="link-tap">Нүүр</Link></div></nav>
       <div className="page tr-page">
         <div className="tr-hero">
-          <span className="tr-kick">🎓 Онлайн сургалт · {TRAINING.platform}</span>
+          <span className="tr-kick">🎓 {TRAINING.format}</span>
           <h1>{TRAINING.title}</h1>
-          <p className="tr-slogan">«{TRAINING.slogan}»</p>
+          <p className="tr-slogan">{TRAINING.slogan}. {TRAINING.intro}.</p>
           <div className="tr-meta">
             <span><CalendarDays size={16} />{TRAINING.dateLabel}</span>
-            <span><Clock size={16} />{TRAINING.timeLabel} · {TRAINING.hours} цаг</span>
-            <span className="tr-price">{tg(TRAINING.price)}</span>
+            <span><Clock size={16} />{TRAINING.sessions.map(s => s.timeLabel).join(' эсвэл ')}</span>
+            <span className="tr-price">Суудал {tg(TRAINING.price)}</span>
           </div>
         </div>
 
         {state === 'paid' ? (
           <div className="card tr-done">
             <CheckCircle2 size={44} />
-            <h2>Бүртгэгдлээ!</h2>
-            <p>{TRAINING.platform}-ийн линк <b>{TRAINING.dateLabel}, {TRAINING.linkAt}</b>-д таны <b>{paidPhone}</b> дугаарт SMS-ээр очно.</p>
+            <h2>Суудал баталгаажлаа!</h2>
+            <p><b>{TRAINING.dateLabel}, {chosen?.timeLabel}</b> · {paidPhone}</p>
+            <p><Place /></p>
+            <p className="tr-sub">Ирэхдээ энэ утасны дугаараа хэлээрэй.</p>
             <button type="button" className="btn-ghost btn-sm" onClick={again}>Өөр дугаар бүртгүүлэх</button>
           </div>
         ) : state === 'waiting' ? (
           <div className="card tr-box">
             <h2><Loader2 size={20} className="spin" />Төлбөр хүлээж байна</h2>
-            <p>QPay-ээр <b>{tg(TRAINING.price)}</b> төлмөгц энд «Бүртгэгдлээ» гэж гарна.</p>
+            <p>{TRAINING.dateLabel}, <b>{chosen?.timeLabel}</b> цагийн суудал. QPay-ээр <b>{tg(TRAINING.price)}</b> төлмөгц энд «Суудал баталгаажлаа» гэж гарна.</p>
             {url && <a className="btn tr-go" href={url}><QrCode size={18} />QPay-ээр төлөх</a>}
             <button type="button" className="btn-ghost btn-sm" onClick={again}>Буцах</button>
           </div>
@@ -97,14 +105,26 @@ export default function TrainingSignupClient() {
         ) : (
           <div className="card tr-box">
             <h2>Бүртгүүлэх</h2>
-            <p className="tr-sub">Утсаа баталгаажуулаад QPay-ээр төлнө. Сургалт {TRAINING.platform}-ээр болно, линк нь {TRAINING.linkAt}-д таны утсанд SMS-ээр очно.</p>
+            <p className="tr-sub">Цагаа сонгож, утсаа баталгаажуулаад {tg(TRAINING.price)} төлөхөд суудал баталгаажна.</p>
+            <div className="tr-times" role="radiogroup" aria-label="Сургалтын цаг">
+              {TRAINING.sessions.map(s => {
+                const closed = !sessionOpen(s), no = closed || full.includes(s.key)
+                return (
+                  <button key={s.key} type="button" role="radio" aria-checked={session === s.key} disabled={no} className={session === s.key ? 'on' : ''} onClick={() => setSession(s.key)}>
+                    <b>{s.timeLabel}</b><small>{closed ? 'Хаагдсан' : full.includes(s.key) ? 'Дүүрсэн' : TRAINING.dateLabel}</small>
+                  </button>
+                )
+              })}
+            </div>
             <PhoneVerify purpose="training" phone={phone} onPhone={setPhone} onVerified={setVid} />
             {error && <p className="msg-error">{error}</p>}
-            <button type="button" className="btn tr-go" disabled={!vid || busy} onClick={submit}>
+            <button type="button" className="btn tr-go" disabled={!vid || !session || busy} onClick={submit}>
               {busy ? <Loader2 size={18} className="spin" /> : <QrCode size={18} />}QPay-ээр {tg(TRAINING.price)} төлөх
             </button>
           </div>
         )}
+
+        {state !== 'paid' && <div className="card tr-box"><h2>Хаана болох вэ?</h2><p><Place /></p></div>}
 
         <div className="card tr-box">
           <h2>Юу үзэх вэ?</h2>

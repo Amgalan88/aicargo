@@ -10,5 +10,5 @@ export async function GET(req: NextRequest) {
   const own = await prisma.trainingSignup.findFirst({ where: { id, secret }, select: { id: true } })
   if (!own) return NextResponse.json({ error: 'Олдсонгүй' }, { status: 404 })
   const t = (await refreshTraining(id))!
-  return NextResponse.json({ status: t.status, phone: t.phone, url: t.status === 'PENDING' ? t.url : null })
+  return NextResponse.json({ status: t.status, phone: t.phone, session: t.event, url: t.status === 'PENDING' ? t.url : null })
 }

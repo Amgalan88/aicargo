@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const user = await getVerifiedUserFromRequest(req)
   if (!user) return unauthorized()
   if (user.role !== 'SUPER_ADMIN') return forbidden()
-  const event = req.nextUrl.searchParams.get('event') || TRAINING.key
+  const event = req.nextUrl.searchParams.get('event') || TRAINING.sessions[0].key
   const pending = await prisma.trainingSignup.findMany({ where: { event, status: 'PENDING', bylInvoiceId: { not: null }, createdAt: { gt: new Date(Date.now() - 2 * 86_400_000) } }, select: { id: true }, take: 40 })
   await Promise.all(pending.map(p => refreshTraining(p.id)))
   const rows = await prisma.trainingSignup.findMany({ where: { event }, orderBy: { id: 'desc' }, select: { id: true, phone: true, status: true, amount: true, paidAt: true, createdAt: true } })

@@ -1,12 +1,13 @@
 import TrainingSignupClient from './TrainingSignupClient'
-import { TRAINING } from '@/lib/training-info'
+import { TRAINING as T } from '@/lib/training-info'
+import { sessionFull } from '@/lib/training'
 
-export const revalidate = 0
-export const metadata = {
-  title: `Сургалт: ${TRAINING.title} — AiCargo`,
-  description: `${TRAINING.slogan}. ${TRAINING.dateLabel}, ${TRAINING.timeLabel} · ${TRAINING.hours} цаг, ${TRAINING.platform}-ээр онлайн сургалт`,
-}
+export const dynamic = 'force-dynamic'
+const title = `${T.format}: ${T.title} — AiCargo`
+const description = `${T.slogan}. ${T.dateLabel}, ${T.sessions.map(s => s.timeLabel).join(' ба ')} цагт. ${T.intro}.`
+export const metadata = { title, description, openGraph: { title, description } }
 
-export default function TrainingSignupPage() {
-  return <TrainingSignupClient />
+export default async function TrainingSignupPage() {
+  const full = await Promise.all(T.sessions.map(async s => ((await sessionFull(s).catch(() => false)) ? s.key : '')))
+  return <TrainingSignupClient full={full.filter(Boolean)} />
 }

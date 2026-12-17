@@ -1,18 +1,28 @@
 'use client'
-// Super admin: сургалтад бүртгүүлэгчид. Төлсөн утсуудыг хуулж SMS-ээр линк явуулна.
+// Super admin: сургалтад бүртгүүлэгчид. Цаг бүрээр; төлсөн утсуудыг хуулж мэдээлэл явуулна.
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Copy, RefreshCw } from 'lucide-react'
-import { TRAINING } from '@/lib/training-info'
+import { PAST_TRAININGS, TRAINING } from '@/lib/training-info'
 
 type Item = { id: number; phone: string; status: string; amount: number; paidAt: string | null; createdAt: string }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
+const TABS = [...TRAINING.sessions.map(s => ({ key: s.key, label: s.timeLabel, seats: s.seats })), ...PAST_TRAININGS.map(p => ({ ...p, seats: null }))]
+
 export default function TrainingAdmin() {
+  const [event, setEvent] = useState(TABS[0].key)
+  const tab = TABS.find(t => t.key === event)!
   const [items, setItems] = useState<Item[] | null>(null)
   const [loading, setLoading] = useState(false)
-  const load = () => { setLoading(true); fetch('/api/super/training').then(r => r.json()).then(d => setItems(d.items ?? [])).catch(() => {}).finally(() => setLoading(false)) }
-  useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t) }, [])
+  const load = (ev = event) => { setLoading(true); return fetch(`/api/super/training?event=${ev}`).then(r => r.json()).then(d => { if (d.event === ev) setItems(d.items ?? []) }).catch(() => {}).finally(() => setLoading(false)) }
+  useEffect(() => {
+    let on = true
+    const run = () => fetch(`/api/super/training?event=${event}`).then(r => r.json()).then(d => { if (on) setItems(d.items ?? []) }).catch(() => {})
+    setItems(null); void run()
+    const t = setInterval(run, 30_000)
+    return () => { on = false; clearInterval(t) }
+  }, [event])
   const paid = (items ?? []).filter(i => i.status === 'PAID')
   const pending = (items ?? []).filter(i => i.status !== 'PAID')
   const copy = (list: Item[]) => navigator.clipboard.writeText(list.map(i => i.phone).join(', ')).then(() => toast.success(`${list.length} дугаар хуулагдлаа`)).catch(() => toast.error('Хуулж чадсангүй'))
@@ -21,11 +31,14 @@ export default function TrainingAdmin() {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
         <h1 className="section-title" style={{ margin: 0 }}>Сургалт: {TRAINING.title}</h1>
-        <button type="button" className="btn-ghost btn-sm" onClick={load} disabled={loading}><RefreshCw size={15} />Шинэчлэх</button>
+        <button type="button" className="btn-ghost btn-sm" onClick={() => void load()} disabled={loading}><RefreshCw size={15} />Шинэчлэх</button>
       </div>
-      <p style={{ color: 'var(--muted)', marginBottom: '1.25rem' }}>{TRAINING.dateLabel}, {TRAINING.timeLabel} · линк {TRAINING.linkAt}-д SMS-ээр · бүртгэл: <b>aicargo.mn/surgalt-burtgel</b></p>
+      <p style={{ color: 'var(--muted)', marginBottom: '1rem' }}>{TRAINING.format} · {TRAINING.dateLabel} · бүртгэл: <b>aicargo.mn/surgalt-burtgel</b></p>
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+        {TABS.map(t => <button key={t.key} type="button" aria-pressed={t.key === event} className={`${t.key === event ? 'btn' : 'btn-ghost'} btn-sm`} onClick={() => setEvent(t.key)}>{t.label}</button>)}
+      </div>
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
-        <div className="card" style={{ padding: '0.9rem 1.2rem' }}><small style={{ color: 'var(--muted)' }}>Төлсөн</small><div style={{ fontSize: '1.6rem', fontWeight: 800 }}>{paid.length}</div></div>
+        <div className="card" style={{ padding: '0.9rem 1.2rem' }}><small style={{ color: 'var(--muted)' }}>Төлсөн</small><div style={{ fontSize: '1.6rem', fontWeight: 800 }}>{paid.length}{tab.seats != null && <small style={{ fontSize: '0.9rem', color: 'var(--muted)' }}> / {tab.seats}</small>}</div></div>
         <div className="card" style={{ padding: '0.9rem 1.2rem' }}><small style={{ color: 'var(--muted)' }}>Орлого</small><div style={{ fontSize: '1.6rem', fontWeight: 800 }}>₮{paid.reduce((s, i) => s + i.amount, 0).toLocaleString('en-US')}</div></div>
         <div className="card" style={{ padding: '0.9rem 1.2rem' }}><small style={{ color: 'var(--muted)' }}>Төлөөгүй</small><div style={{ fontSize: '1.6rem', fontWeight: 800 }}>{pending.length}</div></div>
       </div>
