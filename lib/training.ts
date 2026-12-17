@@ -1,4 +1,4 @@
-// Сургалтын бүртгэл: утас (Verify.MN) → QPay (AiCargo-ийн үндсэн Byl төсөл) → «Төлсөн».
+// Сургалтын бүртгэл: утас → QPay (AiCargo-ийн үндсэн Byl төсөл) → «Төлсөн».
 // Webhook болон «шалгах» хоёулаа settleTrainingInvoice дуудна — давхар бүртгэхгүй.
 import crypto from 'crypto'
 import { prisma } from '@/lib/prisma'

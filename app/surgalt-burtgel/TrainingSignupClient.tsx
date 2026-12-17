@@ -1,10 +1,9 @@
 'use client'
-// Танхимын сургалтад суудал баталгаажуулах: цаг сонгох → утас → SMS баталгаажуулалт → QPay.
+// Танхимын сургалтад суудал баталгаажуулах: цаг сонгох → утас → QPay.
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { CalendarDays, CheckCircle2, Clock, Loader2, MapPin, MessageSquareText, QrCode } from 'lucide-react'
 import NavLogo from '@/app/components/NavLogo'
-import PhoneVerify from '@/app/components/PhoneVerify'
 import { TRAINING, openSessions, sessionOpen, trainingSession } from '@/lib/training-info'
 
 type Pay = { id: number; secret: string }
@@ -18,7 +17,6 @@ const Place = () => TRAINING.place
 export default function TrainingSignupClient({ full }: { full: string[] }) {
   const [session, setSession] = useState(() => openSessions().find(s => !full.includes(s.key))?.key ?? '')
   const [phone, setPhone] = useState('')
-  const [vid, setVid] = useState<string | null>(null)
   const [pay, setPay] = useState<Pay | null>(null)
   const [state, setState] = useState<'form' | 'waiting' | 'paid'>('form')
   const [url, setUrl] = useState<string | null>(null)
@@ -27,6 +25,7 @@ export default function TrainingSignupClient({ full }: { full: string[] }) {
   const [error, setError] = useState('')
   const open = openSessions().length > 0
   const chosen = trainingSession(session)
+  const phoneOk = /^\d{8}$/.test(phone)
 
   useEffect(() => {
     try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.id && s.secret) { setPay(s); setState('waiting') } } catch {}
@@ -53,9 +52,9 @@ export default function TrainingSignupClient({ full }: { full: string[] }) {
   }, [pay, state])
 
   async function submit() {
-    if (!vid || !session || busy) return
+    if (!phoneOk || !session || busy) return
     setBusy(true); setError('')
-    const r = await fetch('/api/training/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, verificationId: vid, session }) }).catch(() => null)
+    const r = await fetch('/api/training/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, session }) }).catch(() => null)
     const d = await r?.json().catch(() => null)
     setBusy(false)
     if (!r?.ok || !d) { setError(d?.error || 'Алдаа гарлаа. Дахин оролдоно уу'); return }
@@ -67,7 +66,7 @@ export default function TrainingSignupClient({ full }: { full: string[] }) {
     window.location.href = d.url
   }
 
-  function again() { try { localStorage.removeItem(KEY) } catch {}; setPay(null); setVid(null); setState('form'); setUrl(null); setSession(openSessions().find(s => !full.includes(s.key))?.key ?? '') }
+  function again() { try { localStorage.removeItem(KEY) } catch {}; setPay(null); setState('form'); setUrl(null); setSession(openSessions().find(s => !full.includes(s.key))?.key ?? '') }
 
   return (
     <>
@@ -96,7 +95,7 @@ export default function TrainingSignupClient({ full }: { full: string[] }) {
         ) : state === 'waiting' ? (
           <div className="card tr-box">
             <h2><Loader2 size={20} className="spin" />Төлбөр хүлээж байна</h2>
-            <p>{TRAINING.dateLabel}, <b>{chosen?.timeLabel}</b> цагийн суудал. QPay-ээр <b>{tg(TRAINING.price)}</b> төлмөгц энд «Суудал баталгаажлаа» гэж гарна.</p>
+            <p>{TRAINING.dateLabel}, <b>{chosen?.timeLabel}</b> цагийн суудал{paidPhone ? ` · ${paidPhone}` : ''}. QPay-ээр <b>{tg(TRAINING.price)}</b> төлмөгц энд «Суудал баталгаажлаа» гэж гарна.</p>
             {url && <a className="btn tr-go" href={url}><QrCode size={18} />QPay-ээр төлөх</a>}
             <button type="button" className="btn-ghost btn-sm" onClick={again}>Буцах</button>
           </div>
@@ -105,7 +104,7 @@ export default function TrainingSignupClient({ full }: { full: string[] }) {
         ) : (
           <div className="card tr-box">
             <h2>Бүртгүүлэх</h2>
-            <p className="tr-sub">Цагаа сонгож, утсаа баталгаажуулаад {tg(TRAINING.price)} төлөхөд суудал баталгаажна.</p>
+            <p className="tr-sub">Цагаа сонгож, утсаа бичээд {tg(TRAINING.price)} төлөхөд суудал баталгаажна.</p>
             <div className="tr-times" role="radiogroup" aria-label="Сургалтын цаг">
               {TRAINING.sessions.map(s => {
                 const closed = !sessionOpen(s), no = closed || full.includes(s.key)
@@ -116,9 +115,14 @@ export default function TrainingSignupClient({ full }: { full: string[] }) {
                 )
               })}
             </div>
-            <PhoneVerify purpose="training" phone={phone} onPhone={setPhone} onVerified={setVid} />
+            <div className="form-group">
+              <label htmlFor="tr-phone">Утасны дугаар</label>
+              <input id="tr-phone" className="input" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="99000000" maxLength={8} value={phone}
+                onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 8))} onKeyDown={e => { if (e.key === 'Enter') void submit() }} />
+              <small style={{ color: 'var(--muted)' }}>Сургалтад ирэхдээ энэ дугаараа хэлнэ, зөв бичээрэй.</small>
+            </div>
             {error && <p className="msg-error">{error}</p>}
-            <button type="button" className="btn tr-go" disabled={!vid || !session || busy} onClick={submit}>
+            <button type="button" className="btn tr-go" disabled={!phoneOk || !session || busy} onClick={submit}>
               {busy ? <Loader2 size={18} className="spin" /> : <QrCode size={18} />}QPay-ээр {tg(TRAINING.price)} төлөх
             </button>
           </div>
