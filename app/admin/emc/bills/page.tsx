@@ -3,7 +3,7 @@
 // Төлөөгүй / хоцорсон (1 хоног) / төлсөн хяналт, гараар «Төлсөн», өдрийн тооцоо дуусгах баталгаажуулалт
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Plus, Trash2, Pencil, CheckCircle2, ChevronDown, Image as ImageIcon, X, CalendarCheck, FileImage, Download, Share2, Bell, BellOff } from 'lucide-react'
+import { Plus, Trash2, Pencil, CheckCircle2, ChevronDown, EyeOff, Image as ImageIcon, X, CalendarCheck, FileImage, Download, Share2, Bell, BellOff } from 'lucide-react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import { useEmcLive } from '@/app/emc/useLive'
 import PhotoPicker, { PHOTO_CSS } from '@/app/emc/PhotoPicker'
@@ -195,7 +195,7 @@ export default function EmcBills() {
 
       {notify && data && <NotifyModal cargos={data.cargos} debts={Object.fromEntries(data.byCargo.map(r => [r.cargo.id, r]))} onClose={() => setNotify(false)} />}
 
-      {report && <ReportModal onClose={() => setReport(false)} />}
+      {report && <ReportModal cargos={data?.cargos ?? []} onClose={() => setReport(false)} />}
 
       {photo && (
         <div className="eb-modal dark" onClick={() => setPhoto(null)}>
@@ -258,12 +258,19 @@ function BillRow({ b, byPaid, open, onToggle, onPhoto, onPaid, onEdit, onRemove 
 
 // Тооцоо оруулах / засах. Карго сонгоход тэр каргод сүүлд хэрэглэсэн үнэ (эсвэл тохиргооны тариф) өөрөө бөглөгдөнө
 // Өдрийн тайлан — зураг (PNG): харах, татах, утсан дээр шууд хуваалцах (Messenger, WeChat г.м)
-function ReportModal({ onClose }: { onClose: () => void }) {
+// Тайлангийн зурагт харуулахгүй каргонууд — энэ төхөөрөмжид хадгална (группээс хасахгүй)
+const HIDE_KEY = 'emc-report-hide'
+function ReportModal({ cargos, onClose }: { cargos: Cargo[]; onClose: () => void }) {
   const [date, setDate] = useState(ubToday())
   const [loading, setLoading] = useState(true)
-  const src = `/api/emc/admin/report?date=${date}`
+  const [hide, setHide] = useState<number[]>([])
+  const [pick, setPick] = useState(false)
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(HIDE_KEY) || '[]'); if (Array.isArray(v)) setHide(v.filter(Number.isInteger)) } catch {} }, [])
+  const toggle = (id: number) => setHide(h => { const n = h.includes(id) ? h.filter(x => x !== id) : [...h, id]; try { localStorage.setItem(HIDE_KEY, JSON.stringify(n)) } catch {}; return n })
+  const hidden = cargos.filter(c => hide.includes(c.id))
+  const src = `/api/emc/admin/report?date=${date}${hidden.length ? `&hide=${hidden.map(c => c.id).sort((a, b) => a - b).join(',')}` : ''}`
   const name = `emc-tootsoo-${date}.png`
-  useEffect(() => { setLoading(true) }, [date])
+  useEffect(() => { setLoading(true) }, [src])
   async function share() {
     try {
       const blob = await fetch(src).then(r => r.blob())
@@ -283,7 +290,22 @@ function ReportModal({ onClose }: { onClose: () => void }) {
           <input className="input" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} style={{ maxWidth: 190 }} />
           <a className="btn btn-sm" href={src} download={name}><Download size={15} /> Татах</a>
           <button type="button" className="btn-ghost btn-sm" onClick={() => void share()}><Share2 size={15} /> Хуваалцах</button>
+          <button type="button" className={`btn-ghost btn-sm${pick ? ' on' : ''}`} aria-expanded={pick} onClick={() => setPick(v => !v)}><EyeOff size={15} /> Карго хасах{hidden.length ? ` (${hidden.length})` : ''}</button>
         </div>
+        {hidden.length > 0 && !pick && <small style={{ color: 'var(--muted)' }}>Тайланд харуулахгүй: {hidden.map(c => c.name).join(', ')}</small>}
+        {pick && (
+          <div className="eb-hide">
+            <small>Чагтыг нь авсан карго зөвхөн тайлангийн зурагт гарахгүй. Группээс хасагдахгүй, тооцоо нь хэвээр.</small>
+            <div>
+              {cargos.map(c => (
+                <label key={c.id} className={hide.includes(c.id) ? 'off' : ''}>
+                  <input type="checkbox" checked={!hide.includes(c.id)} onChange={() => toggle(c.id)} />
+                  <span>{c.name}</span>{c.group && <em>{c.group}</em>}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="eb-report-img">
           {loading && <p className="empty">Тайлан бэлдэж байна…</p>}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -452,6 +474,10 @@ const CSS = `
 .eb-modal > .card{width:100%;max-width:520px;display:flex;flex-direction:column;gap:.65rem;margin-top:2rem;padding:1rem 1.1rem}
 .eb-form label{display:flex;flex-direction:column;gap:.2rem;font-size:.88rem}
 .eb-modal > .card.eb-report{max-width:760px}
+.eb-hide{display:flex;flex-direction:column;gap:.4rem;padding:.6rem .7rem;border-radius:10px;background:var(--surface2)}.eb-hide small{color:var(--muted)}
+.eb-hide>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.15rem .6rem;max-height:240px;overflow-y:auto}
+.eb-hide label{display:flex;align-items:center;gap:.45rem;padding:.25rem 0;font-size:.86rem;cursor:pointer}.eb-hide label span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eb-hide label.off span{color:var(--muted);text-decoration:line-through}.eb-hide em{font-style:normal;font-size:.68rem;font-weight:700;color:var(--muted);padding:.05rem .35rem;border-radius:6px;background:var(--surface)}
 .eb-report-img{max-height:70vh;overflow:auto;border:1px solid var(--border);border-radius:10px;background:#fff}
 .eb-report-img img{width:100%;height:auto}
 .eb-fs{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:.65rem;min-width:0}
