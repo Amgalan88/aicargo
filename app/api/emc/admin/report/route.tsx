@@ -1,4 +1,4 @@
-// EMC админ: өдрийн ачилтын тооцооны тайлан — PNG зураг (Эрээний захиралд илгээхэд). GET ?date=YYYY-MM-DD
+// EMC админ: өдрийн ачилтын тооцооны тайлан — PNG зураг (Эрээний захиралд илгээхэд). GET ?date=YYYY-MM-DD&hide=1,2 (зурагт харуулахгүй каргонууд)
 import { ImageResponse } from 'next/og'
 import { NextRequest, NextResponse } from 'next/server'
 import { readFile } from 'fs/promises'
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
   if (!admin) return NextResponse.json({ error: 'Эрхгүй' }, { status: 403 })
   const d = req.nextUrl.searchParams.get('date')
   const date = d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ubToday()
-  const [rep, [regular, bold]] = await Promise.all([dayReport(admin.cargoId, date), loadFonts()])
+  const [rep, [regular, bold]] = await Promise.all([dayReport(admin.cargoId, date, new Set((req.nextUrl.searchParams.get('hide') ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0))), loadFonts()])
   const groups = ['9-24', '5-24', ...new Set(rep.rows.map(r => r.group).filter(g => g !== '9-24' && g !== '5-24'))]
   const tables: T[] = groups.map(g => ({ g, rows: rep.rows.filter(r => r.group === g) })).filter(t => t.rows.length)
   const missGroups = groups.map(g => ({ g, xs: rep.missing.filter(m => m.group === g) })).filter(x => x.xs.length)
