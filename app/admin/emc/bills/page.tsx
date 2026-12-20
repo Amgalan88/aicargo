@@ -313,6 +313,8 @@ function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
     return calc === initial.amountMnt ? '' : String(initial.amountMnt)
   })
   const [note, setNote] = useState(initial?.note ?? '')
+  // Ctrl+V-ээр буулгасан зураг аль хэсэгт орох — сүүлд дарсан хэсэг, эхэндээ дэвтэр
+  const [pasteTo, setPasteTo] = useState<'ledger' | 'goods'>('ledger')
   const [keepLedger, setKeepLedger] = useState<string[]>(initial?.ledgerPhotos ?? [])
   const [keepGoods, setKeepGoods] = useState<string[]>(initial?.goodsPhotos ?? [])
   const [ledger, setLedger] = useState<AttachedImage[]>([])
@@ -387,8 +389,8 @@ function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
           </div>
         </fieldset>
         <label>Тайлбар<input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="жш 32 хайрцаг" /></label>
-        <PhotoPicker label="Тооцоо хөтөлсөн дэвтрийн зураг" value={ledger} onChange={setLedger} existing={keepLedger} onExisting={setKeepLedger} />
-        <PhotoPicker label="Ачааны тоо харагдах зураг" value={goods} onChange={setGoods} existing={keepGoods} onExisting={setKeepGoods} />
+        <PhotoPicker label="Тооцоо хөтөлсөн дэвтрийн зураг" value={ledger} onChange={setLedger} existing={keepLedger} onExisting={setKeepLedger} active={pasteTo === 'ledger'} onActive={() => setPasteTo('ledger')} />
+        <PhotoPicker label="Ачааны тоо харагдах зураг" value={goods} onChange={setGoods} existing={keepGoods} onExisting={setKeepGoods} active={pasteTo === 'goods'} onActive={() => setPasteTo('goods')} />
         <button type="button" className="btn" onClick={() => void save()}>{edit ? 'Хадгалах' : 'Хадгалах · каргод илгээх'}</button>
       </div>
     </div>
