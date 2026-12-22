@@ -1,7 +1,8 @@
 'use client'
 import { Pencil, CircleHelp } from 'lucide-react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { groupArrivalBatches } from '@/lib/arrival-batches'
 import ArrivalCheck from '../dispatch/ArrivalCheck'
 import { useRouter } from 'next/navigation'
 import * as XLSX from 'xlsx'
@@ -28,6 +29,7 @@ interface SearchResult {
   user?: { name: string; phone: string } | null
   ereenArrivedAt?: string | null
   arrivedAt?: string | null
+  status?: string
 }
 
 interface TodayEntry { display: string; isPhone: boolean; description: string }
@@ -55,6 +57,8 @@ function CopyPhone({ phone }: { phone: string }) {
 }
 
 // «Ирсэн» бүртгэлтэй зэрэг шинээр үүссэн (Эрээнээр дамжаагүй) — буцаахад устгагдана (lib/shipment-deletion createdWithArrival)
+const ubHm = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3_600_000).toISOString().slice(11, 16)
+const ubHms = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3_600_000).toISOString().slice(11, 19)
 const isNewAtArrival = (x: { ereenArrivedAt?: string | null; arrivedAt?: string | null; createdAt: string }) =>
   !x.ereenArrivedAt && !!x.arrivedAt && new Date(x.createdAt).getTime() >= new Date(x.arrivedAt).getTime() - 5000
 
@@ -115,6 +119,17 @@ export default function ArrivedPage() {
   const [revertConfirm, setRevertConfirm] = useState('')
   const [revertLoading, setRevertLoading] = useState(false)
   const [revertMsg, setRevertMsg] = useState('')
+  const [revertPick, setRevertPick] = useState<Set<string>>(new Set())
+  // Импорт тус бүр (lib/arrival-batches): хэд нь буцах, устах, аль хэдийн олгогдсон
+  const revertBatches = useMemo(() => groupArrivalBatches(revertPreview ?? []).map(b => {
+    const arr = b.rows.filter(x => (x.status ?? 'ARRIVED') === 'ARRIVED'), toEreen = arr.filter(x => x.ereenArrivedAt).length, del = arr.filter(isNewAtArrival).length
+    return { ...b, arrived: arr.length, picked: b.rows.length - arr.length, toEreen, del, toReg: arr.length - toEreen - del, sample: b.rows.slice(0, 2).map(x => x.trackCode) }
+  }).map((b, i, all) => {
+    // Нэг минутад хоёр импорт хийсэн бол секундтэй нь харуулна
+    const sameMin = all.some(o => o !== b && o.kind === 'import' && b.kind === 'import' && ubHm(o.start) === ubHm(b.start))
+    return { ...b, no: all.slice(0, i + 1).filter(o => o.kind === 'import').length, time: b.kind === 'import' ? (sameMin ? ubHms(b.start) : ubHm(b.start)) : `${ubHm(b.start)}–${ubHm(b.end)}` }
+  }), [revertPreview])
+  const revertPickedCount = revertBatches.filter(b => revertPick.has(b.key)).reduce((n, b) => n + b.arrived, 0)
 
   // Өдрийн бүртгэл: сервер тухайн өдөр (УБ) ирсэн бүртгэгдсэн ачааг (олгосон ч) буцаана
   function buildTodayList(today: SearchResult[]) {
@@ -293,15 +308,17 @@ export default function ArrivedPage() {
     setRevertPreview(null)
     setRevertConfirm('')
     setRevertMsg('')
+    setRevertPick(new Set())
   }
 
   function pickRevertDate(date: string) {
     setRevertDate(date)
     setRevertConfirm('')
     setRevertPreview(null)
+    setRevertPick(new Set())
     if (!date) return
     setRevertPreviewLoading(true)
-    fetch(`/api/admin/arrived/search?date=${encodeURIComponent(date)}`)
+    fetch(`/api/admin/arrived/search?date=${encodeURIComponent(date)}&withPicked=1`)
       .then(r => (r.ok ? r.json() : []))
       .then(setRevertPreview)
       .catch(() => setRevertPreview([]))
@@ -309,13 +326,14 @@ export default function ArrivedPage() {
   }
 
   async function revertByDate() {
-    if (revertConfirm !== 'БУЦААХ' || !revertDate || revertLoading) return
+    const chosen = revertBatches.filter(b => revertPick.has(b.key) && b.arrived)
+    if (revertConfirm !== 'БУЦААХ' || !revertDate || revertLoading || !chosen.length) return
     setRevertLoading(true)
     try {
       const res = await fetch('/api/admin/arrived', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: revertDate, confirm: revertConfirm }),
+        body: JSON.stringify({ date: revertDate, confirm: revertConfirm, stamps: chosen.flatMap(b => b.stamps), label: chosen.map(b => b.kind === 'import' ? `${b.time} импорт (${b.arrived})` : `гараар (${b.arrived})`).join(', ') }),
       })
       const data = await res.json()
       if (!res.ok) { setRevertMsg(data.error || 'Алдаа гарлаа'); return }
@@ -853,10 +871,10 @@ export default function ArrivedPage() {
 
       {revertModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: '1rem' }}>
-          <div className="card" style={{ width: '100%', maxWidth: 420, padding: '1.5rem' }}>
+          <div className="card" style={{ width: '100%', maxWidth: 480, maxHeight: '92vh', overflowY: 'auto', padding: '1.5rem' }}>
             <h3 style={{ margin: '0 0 0.75rem', fontSize: '1rem', fontWeight: 700, color: 'var(--danger)' }}>⚠ Огноогоор буцаах</h3>
             <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '1rem', lineHeight: 1.6 }}>
-              Сонгосон өдөр <strong style={{ color: 'var(--text)' }}>Ирсэн</strong> болсон бараа өмнөх төлөвтөө буцна: Эрээнд уншуулж байсан нь <strong style={{ color: 'var(--text)' }}>Эрээнд ирсэн</strong>, бусад нь <strong style={{ color: 'var(--text)' }}>Бүртгүүлсэн</strong>. Үнэ нь цэвэрлэгдэнэ.
+              Сонгосон өдрийн <strong style={{ color: 'var(--text)' }}>сонгосон бүртгэл</strong> (Excel импорт тус бүр эсвэл гараар бүртгэсэн) өмнөх төлөвтөө буцна: Эрээнд уншуулж байсан нь <strong style={{ color: 'var(--text)' }}>Эрээнд ирсэн</strong>, бусад нь <strong style={{ color: 'var(--text)' }}>Бүртгүүлсэн</strong>. Үнэ нь цэвэрлэгдэнэ.
             </p>
             <div className="form-group">
               <label>Огноо</label>
@@ -864,19 +882,37 @@ export default function ArrivedPage() {
                 onChange={e => pickRevertDate(e.target.value)}
                 max={new Date().toLocaleDateString('en-CA')} />
             </div>
-            {revertDate && (
-              <p style={{ fontSize: '0.82rem', marginBottom: '0.75rem', color: 'var(--muted)' }}>
-                {revertPreviewLoading ? 'Шалгаж байна...' :
-                  revertPreview === null ? '' :
-                  revertPreview.length === 0 ? 'Энэ өдөр Ирсэн бараа алга.' :
-                  <>Тохирох: <strong style={{ color: 'var(--text)' }}>{revertPreview.length} бараа</strong> — Эрээнд {revertPreview.filter(x => x.ereenArrivedAt).length}, Бүртгүүлсэн {revertPreview.filter(x => !x.ereenArrivedAt && !isNewAtArrival(x)).length}, устгагдана {revertPreview.filter(isNewAtArrival).length}
-                    {revertPreview.some(isNewAtArrival) && <><br /><span style={{ fontSize: '0.78rem' }}>«Устгагдана» — энэ бүртгэлээр шинээр үүссэн (хэрэглэгч бүртгээгүй, Эрээнээр дамжаагүй) ачаа; хэрэглэгчийн жагсаалтад хий бүртгэл үлдэхгүй.</span></>}</>}
-              </p>
-            )}
-            {revertDate && revertPreview && revertPreview.length > 0 && (
+            {revertDate && (revertPreviewLoading ? <p style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>Шалгаж байна...</p>
+              : revertPreview !== null && !revertBatches.length ? <p style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>Энэ өдөр Ирсэн бараа алга.</p>
+              : revertBatches.length > 0 && (
+                <div style={{ marginBottom: '0.9rem' }}>
+                  <p style={{ fontSize: '0.82rem', margin: '0 0 0.45rem', color: 'var(--muted)' }}>Буцаах бүртгэлээ сонгоно уу{revertBatches.filter(b => b.kind === 'import').length > 1 ? ` — энэ өдөр Excel-ээр ${revertBatches.filter(b => b.kind === 'import').length} удаа оруулсан` : ''}:</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: 300, overflowY: 'auto' }}>
+                    {revertBatches.map(b => {
+                      const on = revertPick.has(b.key), none = b.arrived === 0
+                      return (
+                        <label key={b.key} style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start', padding: '0.6rem 0.7rem', borderRadius: 10, cursor: none ? 'not-allowed' : 'pointer', opacity: none ? 0.55 : 1,
+                          border: `1px solid ${on ? 'var(--danger)' : 'var(--border)'}`, background: on ? 'color-mix(in srgb, var(--danger) 7%, transparent)' : 'var(--surface)' }}>
+                          <input type="checkbox" checked={on} disabled={none} style={{ marginTop: 3 }}
+                            onChange={() => { setRevertConfirm(''); setRevertPick(p => { const n = new Set(p); if (!n.delete(b.key)) n.add(b.key); return n }) }} />
+                          <span style={{ flex: 1, minWidth: 0, fontSize: '0.85rem', lineHeight: 1.45 }}>
+                            <strong>{b.kind === 'import' ? `Excel импорт №${b.no} · ${b.time}` : `Гараар / сканнераар · ${b.time}`}</strong>
+                            {b.kind === 'import' && <span style={{ display: 'block', color: 'var(--muted)', fontSize: '0.74rem', fontFamily: 'monospace' }}>{b.sample.join(', ')}{b.rows.length > 2 ? ' …' : ''}</span>}
+                            <span style={{ display: 'block', color: 'var(--muted)', fontSize: '0.78rem' }}>
+                              {none ? `${b.picked} ачаа — бүгд олгогдсон, буцахгүй` : <>{b.arrived} ачаа буцна — Эрээнд {b.toEreen}, Бүртгүүлсэн {b.toReg}{b.del ? <>, <b style={{ color: 'var(--danger)' }}>устгагдана {b.del}</b></> : null}{b.picked ? ` · олгогдсон ${b.picked} нь буцахгүй` : ''}</>}
+                            </span>
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                  {revertBatches.some(b => b.del) && <p style={{ fontSize: '0.76rem', color: 'var(--muted)', margin: '0.45rem 0 0' }}>«Устгагдана» — энэ бүртгэлээр шинээр үүссэн (хэрэглэгч бүртгээгүй, Эрээнээр дамжаагүй) ачаа. Дахин хэрэгтэй бол тэр Excel файлаа дахин оруулна.</p>}
+                </div>
+              ))}
+            {revertPickedCount > 0 && (
               <>
                 <p style={{ fontSize: '0.82rem', marginBottom: '0.5rem' }}>
-                  Үргэлжлүүлэхийн тулд <strong>БУЦААХ</strong> гэж бичнэ үү:
+                  <strong>{revertPickedCount} ачаа</strong> буцаахын тулд <strong>БУЦААХ</strong> гэж бичнэ үү:
                 </p>
                 <input className="input" placeholder="БУЦААХ" value={revertConfirm}
                   onChange={e => setRevertConfirm(e.target.value)}
@@ -885,9 +921,9 @@ export default function ArrivedPage() {
             )}
             <div style={{ display: 'flex', gap: '0.6rem' }}>
               <button className="btn" onClick={revertByDate}
-                disabled={revertConfirm !== 'БУЦААХ' || !revertPreview?.length || revertLoading}
+                disabled={revertConfirm !== 'БУЦААХ' || !revertPickedCount || revertLoading}
                 style={{ flex: 1, background: 'var(--danger)', borderColor: 'var(--danger)', opacity: revertConfirm === 'БУЦААХ' ? 1 : 0.4 }}>
-                {revertLoading ? 'Буцааж байна...' : 'Буцаах'}
+                {revertLoading ? 'Буцааж байна...' : revertPickedCount ? `${revertPickedCount} ачааг буцаах` : 'Буцаах'}
               </button>
               <button onClick={() => setRevertModal(false)} style={{ flex: 1, padding: '0.6rem', borderRadius: 'var(--radius)', border: '1px solid var(--border)', background: 'var(--surface2)', color: 'var(--text)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.9rem' }}>Болих</button>
             </div>

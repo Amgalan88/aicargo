@@ -343,7 +343,8 @@ export async function DELETE(req: NextRequest) {
   const body = await req.json()
 
   // Огноогоор bulk буцаах — тухайн өдөр (УБ цагаар) Ирсэн болгосон барааг ӨМНӨХ төлөвт нь буцаана:
-  // Эрээнд уншуулж байсан бол Эрээнд ирсэн, үгүй бол Бүртгүүлсэн (revertTarget)
+  // Эрээнд уншуулж байсан бол Эрээнд ирсэн, үгүй бол Бүртгүүлсэн (revertTarget).
+  // stamps — зөвхөн сонгосон импорт / гараар бүртгэлийн «ирсэн цаг»-ууд (lib/arrival-batches); байхгүй бол бүтэн өдөр
   if (body.date) {
     if (body.confirm !== 'БУЦААХ') {
       return NextResponse.json({ error: 'Баталгаажуулалт буруу' }, { status: 400 })
@@ -352,7 +353,13 @@ export async function DELETE(req: NextRequest) {
     if (!range) {
       return NextResponse.json({ error: 'Огноо буруу байна' }, { status: 400 })
     }
-    const where = { cargoId: admin.cargoId!, status: 'ARRIVED' as const, arrivedAt: { gte: range.start, lte: range.end } }
+    let stamps: Date[] | null = null
+    if (body.stamps !== undefined) {
+      const raw: unknown[] = Array.isArray(body.stamps) ? body.stamps : []
+      stamps = raw.map(s => new Date(String(s))).filter(d => Number.isFinite(d.getTime()) && d >= range.start && d <= range.end)
+      if (!stamps.length || raw.length > 2000 || stamps.length !== raw.length) return NextResponse.json({ error: 'Буцаах бүртгэлээ сонгоно уу' }, { status: 400 })
+    }
+    const where = { cargoId: admin.cargoId!, status: 'ARRIVED' as const, arrivedAt: stamps ? { in: stamps } : { gte: range.start, lte: range.end } }
     // Ирсэн бүртгэлтэй зэрэг шинээр үүссэн (Эрээнээр дамжаагүй, хэрэглэгч бүртгээгүй) ачааг устгана
     const noEreen = await prisma.shipment.findMany({ where: { ...where, ereenArrivedAt: null }, select: { ...DELETION_SNAPSHOT_SELECT, arrivedAt: true } })
     const phantom = noEreen.filter(createdWithArrival)
@@ -369,7 +376,7 @@ export async function DELETE(req: NextRequest) {
     if (count > 0) {
       await logAdminAction(prisma, {
         cargoId: admin.cargoId!, userId: admin.userId, userName: admin.name,
-        action: 'shipment:revert-arrived', detail: `${body.date}: ${count} ачаа (Эрээнд ${toEreen}, Бүртгүүлсэн ${toRegistered}, устгасан ${phantom.length})`,
+        action: 'shipment:revert-arrived', detail: `${body.date}${body.label ? ` · ${String(body.label).slice(0, 160)}` : stamps ? '' : ' · бүтэн өдөр'}: ${count} ачаа (Эрээнд ${toEreen}, Бүртгүүлсэн ${toRegistered}, устгасан ${phantom.length})`,
       })
     }
     return NextResponse.json({ count, toEreen, toRegistered, deleted: phantom.length })

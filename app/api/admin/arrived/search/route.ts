@@ -44,10 +44,11 @@ export async function GET(req: NextRequest) {
     const range = ubDayRange(dateParam)
     if (!range) return NextResponse.json({ error: 'Огноо буруу байна' }, { status: 400 })
     const shipments = await prisma.shipment.findMany({
-      where: { status: 'ARRIVED', cargoId: admin.cargoId!, arrivedAt: { gte: range.start, lte: range.end } },
+      // withPicked=1 — импорт тус бүрээс хэд нь олгогдсон (буцахгүй)-г ч харуулна
+      where: { status: req.nextUrl.searchParams.get('withPicked') === '1' ? { in: ['ARRIVED' as const, 'PICKED_UP' as const] } : 'ARRIVED', cargoId: admin.cargoId!, arrivedAt: { gte: range.start, lte: range.end } },
       orderBy: { arrivedAt: 'desc' },
       select: {
-        id: true, trackCode: true, phone: true, adminPrice: true, adminNote: true,
+        id: true, status: true, trackCode: true, phone: true, adminPrice: true, adminNote: true,
         createdAt: true, updatedAt: true, description: true, ereenArrivedAt: true, arrivedAt: true,
         user: { select: { name: true, phone: true } },
       },
