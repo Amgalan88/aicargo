@@ -30,6 +30,7 @@ function dayLabel(d: string) {
   const diff = Math.round((Date.parse(ubToday()) - Date.parse(d)) / 86400_000)
   return `${diff === 0 ? 'Өнөөдөр · ' : diff === 1 ? 'Өчигдөр · ' : ''}${d.slice(5).replace('-', '.')}, ${WEEK[new Date(d).getUTCDay()]}`
 }
+const DATE_KEY = 'emc-bill-date'
 const FILTERS: [string, string][] = [['all', 'Бүгд'], ['unpaid', 'Төлөөгүй'], ['overdue', 'Хоцорсон'], ['paid', 'Төлсөн']]
 
 export default function EmcBills() {
@@ -325,6 +326,13 @@ function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
   const [q, setQ] = useState('')
   const [cargoId, setCargoId] = useState<number | null>(initial?.cargo.id ?? null)
   const [date, setDate] = useState(initial?.date ?? ubToday())
+  // «Огноог санах»: асаалттай бол дараагийн шинэ тооцоонууд энэ өдрөөр нээгдэнэ (энэ төхөөрөмжид)
+  const [keepDate, setKeepDate] = useState(false)
+  useEffect(() => {
+    if (initial) return
+    try { const v = JSON.parse(localStorage.getItem(DATE_KEY) || 'null'); if (v?.date && /^\d{4}-\d{2}-\d{2}$/.test(v.date)) { setDate(v.date); setKeepDate(true) } } catch {}
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const rememberDate = (on: boolean, d = date) => { setKeepDate(on); try { if (on) localStorage.setItem(DATE_KEY, JSON.stringify({ date: d })); else localStorage.removeItem(DATE_KEY) } catch {} }
   const [m3, setM3] = useState(initial?.volumeM3 ? String(Number(initial.volumeM3)) : '')
   const [kg, setKg] = useState(initial?.weightKg ? String(Number(initial.weightKg)) : '')
   const [rateM3, setRateM3] = useState(initial ? String(initial.rateM3 || '') : '')
@@ -397,7 +405,14 @@ function BillForm({ cargos, lastRates, initial, onClose, onSaved, setBusy }: {
         )}
         {!edit && unreachable(picked) && <p className="eb-lock eb-silent"><BellOff size={15} /> Энэ карго мэдэгдлээ асаагаагүй, имэйлгүй. Тооцоо гарсныг утсаар хэлээрэй.</p>}
         <fieldset disabled={paidLock} className="eb-fs">
-          <label>Ачилтын өдөр<input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+          <label>Ачилтын өдөр<input className={`input${!edit && date !== ubToday() ? ' eb-notoday' : ''}`} type="date" value={date} onChange={e => { setDate(e.target.value); if (keepDate && e.target.value) rememberDate(true, e.target.value) }} /></label>
+          {!edit && (
+            <div className="eb-keep">
+              <button type="button" role="switch" aria-checked={keepDate} aria-label="Огноог санах" className={`switch${keepDate ? ' on' : ''}`} onClick={() => rememberDate(!keepDate)}><span /></button>
+              <span><b>Огноог санах</b><small>{keepDate ? `Дараагийн тооцоонууд ${date.replace(/-/g, '.')}-ны өдрөөр нээгдэнэ` : 'Асаавал дараагийн тооцоонд энэ өдөр хэвээр үлдэнэ'}</small></span>
+            </div>
+          )}
+          {!edit && date !== ubToday() && <p className="eb-lock" style={{ marginTop: '-.2rem' }}>⚠ Өнөөдөр биш — <b>{date.replace(/-/g, '.')}</b>-ны ачилтаар оруулж байна</p>}
           <div className="eb-2">
             <label>Эзлэхүүн (м³)<input className="input" inputMode="decimal" value={m3} onChange={e => setM3(e.target.value)} /></label>
             <label>1 м³ үнэ (₮)<input className="input" inputMode="numeric" value={rateM3} onChange={e => setRateM3(e.target.value)} /></label>
@@ -474,6 +489,8 @@ const CSS = `
 .eb-modal > .card{width:100%;max-width:520px;display:flex;flex-direction:column;gap:.65rem;margin-top:2rem;padding:1rem 1.1rem}
 .eb-form label{display:flex;flex-direction:column;gap:.2rem;font-size:.88rem}
 .eb-modal > .card.eb-report{max-width:760px}
+.eb-keep{display:flex;align-items:center;gap:.65rem;margin-top:-.15rem}.eb-keep span{display:flex;flex-direction:column;font-size:.88rem;line-height:1.3}.eb-keep small{color:var(--muted);font-size:.78rem}
+.eb-notoday{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)}
 .eb-hide{display:flex;flex-direction:column;gap:.4rem;padding:.6rem .7rem;border-radius:10px;background:var(--surface2)}.eb-hide small{color:var(--muted)}
 .eb-hide>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.15rem .6rem;max-height:240px;overflow-y:auto}
 .eb-hide label{display:flex;align-items:center;gap:.45rem;padding:.25rem 0;font-size:.86rem;cursor:pointer}.eb-hide label span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
