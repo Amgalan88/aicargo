@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Copy, RefreshCw } from 'lucide-react'
-import { PAST_TRAININGS, TRAINING } from '@/lib/training-info'
+import { PAST_TRAININGS, TRAINING, shortDate } from '@/lib/training-info'
 
 type Item = { id: number; phone: string; status: string; amount: number; paidAt: string | null; createdAt: string }
 const when = (s: string) => new Date(s).toLocaleString('mn-MN', { timeZone: 'Asia/Ulaanbaatar', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-const TABS = [...TRAINING.sessions.map(s => ({ key: s.key, label: s.timeLabel, seats: s.seats })), ...PAST_TRAININGS.map(p => ({ ...p, seats: null }))]
+const TABS = [...TRAINING.sessions.map(s => ({ key: s.key, label: `${shortDate(s)} ${s.timeLabel} ${s.mode === 'online' ? 'онлайн' : 'танхим'}`, seats: s.seats })), ...PAST_TRAININGS.map(p => ({ ...p, seats: null }))]
 
 export default function TrainingAdmin() {
   const [event, setEvent] = useState(TABS[0].key)
@@ -33,7 +33,7 @@ export default function TrainingAdmin() {
         <h1 className="section-title" style={{ margin: 0 }}>Сургалт: {TRAINING.title}</h1>
         <button type="button" className="btn-ghost btn-sm" onClick={() => void load()} disabled={loading}><RefreshCw size={15} />Шинэчлэх</button>
       </div>
-      <p style={{ color: 'var(--muted)', marginBottom: '1rem' }}>{TRAINING.format} · {TRAINING.dateLabel} · бүртгэл: <b>aicargo.mn/surgalt-burtgel</b></p>
+      <p style={{ color: 'var(--muted)', marginBottom: '1rem' }}>{TRAINING.format} · онлайн сургалтын линкийг {TRAINING.linkAt}-д SMS-ээр · бүртгэл: <b>aicargo.mn/surgalt-burtgel</b></p>
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
         {TABS.map(t => <button key={t.key} type="button" aria-pressed={t.key === event} className={`${t.key === event ? 'btn' : 'btn-ghost'} btn-sm`} onClick={() => setEvent(t.key)}>{t.label}</button>)}
       </div>

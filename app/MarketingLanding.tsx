@@ -18,7 +18,7 @@ import { warehousePath, cloudinaryThumb } from '@/lib/warehouse'
 import HeroMockup from './components/HeroMockup'
 import RouteMap from './components/RouteMap'
 import { AI_SUPPORT_ENABLED } from '@/lib/ai-feature-flag'
-import { TRAINING, openSessions, trainingVisible } from '@/lib/training-info'
+import { TRAINING, openSessions, shortDate, trainingVisible } from '@/lib/training-info'
 import PartnerMarquee from './components/PartnerMarquee'
 import ThemeToggle from './components/ThemeToggle'
 import { PartnerContactModal } from './components/PartnerContact'
@@ -304,7 +304,7 @@ export default function MarketingLanding({ stats, partnerCargos = [], warehouses
             {trainingVisible() && (
               <Link href="/surgalt-burtgel" className="lx-train">
                 <span className="lx-train-ic" aria-hidden>🎓</span>
-                <span className="lx-train-txt"><b>{TRAINING.format}: {TRAINING.title}</b><small>{TRAINING.dateLabel} · {openSessions().map(s => s.timeLabel).join(', ')} цагт · суудал ₮{TRAINING.price.toLocaleString('en-US')}</small></span>
+                <span className="lx-train-txt"><b>Сургалт: {TRAINING.title}</b><small>{openSessions().map(s => `${shortDate(s)} ${s.timeLabel} ${s.mode === 'online' ? 'онлайн' : 'танхим'}`).join(' · ')} · ₮{TRAINING.price.toLocaleString('en-US')}</small></span>
                 <span className="lx-train-go">Бүртгүүлэх</span>
               </Link>
             )}

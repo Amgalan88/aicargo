@@ -28,7 +28,7 @@ export async function startTrainingSignup(phone: string, event: string) {
   const row = await prisma.trainingSignup.create({ data: { event, phone, amount: TRAINING.price, secret: crypto.randomBytes(24).toString('hex') } })
   const inv = await createInvoice({
     amount: TRAINING.price,
-    description: `AiCargo ${TRAINING.format.toLowerCase()} «${TRAINING.title}» · ${TRAINING.dateLabel} ${session.timeLabel} · ${phone}`,
+    description: `AiCargo ${session.mode === 'online' ? 'онлайн' : 'танхимын'} сургалт «${TRAINING.title}» · ${session.dateLabel} ${session.timeLabel} · ${phone}`,
     clientReferenceId: `aicargo-tr-${row.id}`,
     dueDate: new Date(Date.now() + 2 * 3600_000),
   })
