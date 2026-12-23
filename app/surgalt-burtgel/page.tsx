@@ -4,7 +4,7 @@ import { sessionFull } from '@/lib/training'
 
 export const dynamic = 'force-dynamic'
 const title = `${T.format}: ${T.title} — AiCargo`
-const description = `${T.slogan}. ${T.dateLabel}, ${T.sessions.map(s => s.timeLabel).join(' ба ')} цагт. ${T.intro}.`
+const description = `${T.slogan}. ${T.sessions.map(s => `${s.dateLabel} ${s.timeLabel} ${s.mode === 'online' ? 'онлайн' : 'танхимд'}`).join(', ')}. ${T.intro}.`
 export const metadata = { title, description, openGraph: { title, description } }
 
 export default async function TrainingSignupPage() {
