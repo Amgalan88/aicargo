@@ -10,6 +10,7 @@ import StaleEreen from './StaleEreen'
 import { ResultRow, type ResultShipment } from './ShipmentResults'
 import { cleanTrackCode, isTrackCode, parseTrackCode } from '@/lib/track-code'
 import OwnerChangesNote, { type OwnerChange } from '../OwnerChangesNote'
+import { ereenPlace } from '@/lib/ereen-place'
 
 interface Row { trackCode: string; phone?: string }
 type SearchResult = ResultShipment
@@ -380,7 +381,7 @@ export default function ImportPage() {
     <>
     <div className="page-wide" style={{ maxWidth: 560 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '0.5rem' }}>
-        <h1 className="section-title" style={{ margin: 0 }}>{ereemLabel?.trim() || 'Эрээнд ирсэн'} — бараа оруулах</h1>
+        <h1 className="section-title" style={{ margin: 0 }}>{ereenPlace(ereemLabel) ?? 'Эрээнд ирсэн'} — бараа оруулах</h1>
         <button onClick={() => { setDeleteModal(true); setDeleteInput(''); setDeleteMsg('') }} style={{
           background: 'none', border: '1px solid var(--danger)', borderRadius: 'var(--radius)',
           color: 'var(--danger)', cursor: 'pointer', fontSize: '0.78rem', padding: '0.3rem 0.75rem', fontFamily: 'inherit',

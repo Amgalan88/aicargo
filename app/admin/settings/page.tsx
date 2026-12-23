@@ -9,6 +9,10 @@ import { parseExtraAddresses, type EreenAddress } from '@/lib/ereen-address'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import MyCargos from './MyCargos'
+import { ereenPlace, genitive } from '@/lib/ereen-place'
+
+// «Эрээнд ирсэн»-ийг агуулахын нэрээр сольсон карго (жш «Алтан эмээл») — «Алтан эмээлийн хаяг»
+const ereenAddrTitle = (label: string) => { const p = ereenPlace(label); return p ? `${genitive(p)} хаяг` : 'Эрээний хаяг' }
 
 interface Tier { min: string; price: string }
 
@@ -204,7 +208,7 @@ export default function SettingsPage() {
   const allowBank = !me.isStaffAdmin || me.canEditBank
   const allowAddress = !me.isStaffAdmin || me.canEditAddress
   const allowLogo = !me.isStaffAdmin || me.canEditLogo
-  const sections = SECTIONS.filter(s => (s.id !== 'st-staff' && s.id !== 'st-cargos') || !me.isStaffAdmin)
+  const sections = SECTIONS.filter(s => (s.id !== 'st-staff' && s.id !== 'st-cargos') || !me.isStaffAdmin).map(s => s.id === 'st-ereen' ? { ...s, label: ereenAddrTitle(form.ereemLabel) } : s)
   const unit = form.priceWeightUnit === 't' ? 'тонн' : 'кг'
 
   return (
@@ -304,7 +308,7 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      <Section id="st-ereen" icon={MapPin} title="Эрээний хаяг" desc="Хэрэглэгч Хятадаас бараа захиалахдаа энэ хаягийг ашиглана." locked={!allowAddress}>
+      <Section id="st-ereen" icon={MapPin} title={ereenAddrTitle(form.ereemLabel)} desc="Хэрэглэгч Хятадаас бараа захиалахдаа энэ хаягийг ашиглана." locked={!allowAddress}>
         <div className="st-grid">
           <div className="form-group"><label>收货人 <small>Хүлээн авагч</small></label><input className="input" disabled={!allowAddress} placeholder="жш: 王明" value={form.ereemReceiver} onChange={set('ereemReceiver')} /></div>
           <div className="form-group"><label>手机号 <small>Утас</small></label><input className="input" disabled={!allowAddress} placeholder="жш: 15848201234" value={form.ereemPhone} onChange={set('ereemPhone')} /></div>
