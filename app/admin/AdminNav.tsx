@@ -44,6 +44,10 @@ function AlertDot({ n, className = '' }: { n?: number; className?: string }) {
   return n ? <sup className={`an-alert ${className}`} aria-label={`${n} төлөөгүй`}>{n > 99 ? '99+' : n}</sup> : null
 }
 
+// Утасны доод цэсний богино нэр: карго «Эрээнд ирсэн»-ийг өөр газрын нэрээр солисон бол (жш «Алтан эмээл») тэр нэр,
+// «Эрээн…» гэсэн хэвээр эсвэл хэт урт бол «Эрээн»
+const ereenShort = (label: string | null) => { const l = label?.trim(); return l && !/эрээн/i.test(l) && l.length <= 14 ? l : 'Эрээн' }
+
 export default function AdminNav({
   cargoName,
   logoUrl,
@@ -166,7 +170,7 @@ export default function AdminNav({
       ]
     : [
         { href: '/admin/registered', label: 'Бүртгүүлсэн', short: 'Бүртгэл', icon: ClipboardList, count: counts?.registered },
-        { href: '/admin/import', label: ereemLabel || 'Эрээнд ирсэн', short: 'Эрээн', icon: PackageOpen, count: counts?.ereen },
+        { href: '/admin/import', label: ereemLabel || 'Эрээнд ирсэн', short: ereenShort(ereemLabel), icon: PackageOpen, count: counts?.ereen },
         { href: '/admin/arrived', label: arrivedLabel || 'Ирсэн', short: 'Ирсэн', icon: PackageCheck },
         { href: '/admin/handover', label: 'Ачаа олгох', short: 'Олгох', icon: HandCoins, count: counts?.arrived },
         { href: '/admin/history', label: 'Олгосон', short: 'Олгосон', icon: History },

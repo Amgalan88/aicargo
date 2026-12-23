@@ -1,5 +1,5 @@
 'use client'
-import { Rocket, CirclePlay } from 'lucide-react'
+import { Rocket } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 
@@ -90,23 +90,6 @@ export default function OnboardingCard({ state, cargoSlug, batchEnabled }: {
           }}>✕</button>
         </div>
 
-        <a
-          href="https://www.facebook.com/share/v/1M7EyJVdBy/"
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem',
-            background: 'var(--accent-light)', border: '1px solid var(--accent)',
-            borderRadius: 8, padding: '0.55rem 0.85rem', marginBottom: '0.85rem',
-            textDecoration: 'none', color: 'var(--text)',
-          }}
-        >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.84rem', fontWeight: 600 }}>
-            <CirclePlay size={17} strokeWidth={2} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-            Системийг хэрхэн ашиглахыг видео зааврыг үзээрэй
-          </span>
-          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent)', whiteSpace: 'nowrap', flexShrink: 0 }}>Үзэх →</span>
-        </a>
 
         {/* Progress bar */}
         <div style={{ height: 5, background: 'var(--surface2)', borderRadius: 100, marginBottom: '0.85rem', overflow: 'hidden' }}>
