@@ -9,6 +9,7 @@ import { Ticket,
   type LucideIcon,
 } from 'lucide-react'
 import NavLogo from '@/app/components/NavLogo'
+import { ereenPlace } from '@/lib/ereen-place'
 import ThemeToggle from '@/app/components/ThemeToggle'
 import CargoSwitcher, { type SwitchCargo } from './CargoSwitcher'
 import { AI_SUPPORT_ENABLED } from '@/lib/ai-feature-flag'
@@ -44,9 +45,8 @@ function AlertDot({ n, className = '' }: { n?: number; className?: string }) {
   return n ? <sup className={`an-alert ${className}`} aria-label={`${n} төлөөгүй`}>{n > 99 ? '99+' : n}</sup> : null
 }
 
-// Утасны доод цэсний богино нэр: карго «Эрээнд ирсэн»-ийг өөр газрын нэрээр солисон бол (жш «Алтан эмээл») тэр нэр,
-// «Эрээн…» гэсэн хэвээр эсвэл хэт урт бол «Эрээн»
-const ereenShort = (label: string | null) => { const l = label?.trim(); return l && !/эрээн/i.test(l) && l.length <= 14 ? l : 'Эрээн' }
+// Утасны доод цэсний богино нэр: карго «Эрээнд ирсэн»-ийг агуулахынхаа нэрээр сольсон бол (жш «Алтан эмээл») тэр нэр, бусад нь «Эрээн»
+const ereenShort = (label: string | null) => { const p = ereenPlace(label); return p && p.length <= 14 ? p : 'Эрээн' }
 
 export default function AdminNav({
   cargoName,
