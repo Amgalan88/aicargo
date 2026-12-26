@@ -280,6 +280,18 @@ function SummaryModal({ onClose }: { onClose: () => void }) {
   const rows = (data?.rows ?? []).filter(r => !onlyDebt || r.unpaid > 0)
   const allOpen = rows.length > 0 && rows.every(r => open[r.cargoId])
   const t = data?.totals
+  // Зураг — дэлгэц дээр харагдаж буйтай ижил (шүүлтүүр, задалсан каргонууд)
+  const openIds = rows.filter(r => open[r.cargoId]).map(r => r.cargoId).sort((a, b) => a - b)
+  const img = `/api/emc/admin/bills/summary/image?to=${to}${onlyDebt ? '&debt=1' : ''}${openIds.length ? `&open=${allOpen ? 'all' : openIds.join(',')}` : ''}`
+  const imgName = `emc-negtgel-${to}.png`
+  async function share() {
+    try {
+      const blob = await fetch(img).then(r => { if (!r.ok) throw new Error(); return r.blob() })
+      const file = new File([blob], imgName, { type: 'image/png' })
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `Тооцооны нэгтгэл ${to}` })
+      else toast.error('Энэ төхөөрөмж шууд хуваалцахыг дэмжихгүй — «Зураг татах» дарна уу')
+    } catch { /* хэрэглэгч цуцалсан */ }
+  }
   return (
     <div className="eb-modal" role="dialog" aria-modal="true" aria-label="Нэгтгэл">
       <div className="card eb-report">
@@ -292,6 +304,13 @@ function SummaryModal({ onClose }: { onClose: () => void }) {
           <label className="es-chk"><input type="checkbox" checked={onlyDebt} onChange={e => setOnlyDebt(e.target.checked)} /> Зөвхөн үлдэгдэлтэй</label>
           {rows.length > 0 && <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(allOpen ? {} : Object.fromEntries(rows.map(r => [r.cargoId, true])))}>{allOpen ? 'Бүгдийг хураах' : 'Бүгдийг задлах'}</button>}
         </div>
+        {data && t && t.count > 0 && (
+          <div className="es-img">
+            <a className="btn btn-sm" href={img} download={imgName}><Download size={15} /> Зураг татах</a>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => void share()}><Share2 size={15} /> Хуваалцах</button>
+            <small>{openIds.length ? `Зурагт ${allOpen ? 'бүх' : openIds.length} каргоны тооцоо задаргаатай гарна` : 'Зурагт нэгтгэл гарна. Задаргаа хэрэгтэй бол каргоо задлаарай'}</small>
+          </div>
+        )}
         <small className="es-note"><b>{to.replace(/-/g, '.')}</b>-ны өдрийг хүртэлх ачилтын тооцоо · төлсөн, үлдэгдэл нь өнөөдрийн байдлаар</small>
         {failed ? <p className="empty">Ачаалж чадсангүй. Дахин оролдоно уу.</p> : !data || !t ? <p className="empty">Ачаалж байна…</p> : !t.count ? <p className="empty">Энэ өдрийг хүртэл тооцоо алга</p> : (
           <>
@@ -604,6 +623,7 @@ const CSS = `
 @media (max-width:640px){.eb-2{grid-template-columns:1fr 1fr}}
 .es-ctl{display:flex;align-items:flex-end;gap:.6rem;flex-wrap:wrap}.es-ctl>label:first-child{display:flex;flex-direction:column;gap:.2rem;font-size:.82rem;color:var(--muted)}.es-ctl .input{max-width:190px}
 .es-chk{display:inline-flex;align-items:center;gap:.4rem;font-size:.88rem;padding-bottom:.55rem;cursor:pointer}
+.es-img{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.es-img small{color:var(--muted);font-size:.78rem}
 .es-note{color:var(--muted);font-size:.8rem;margin-top:-.2rem}.es-note b{color:var(--text)}
 .es-tot{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
 .es-tot div{display:flex;flex-direction:column;padding:.6rem .8rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
