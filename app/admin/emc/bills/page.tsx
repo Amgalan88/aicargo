@@ -3,7 +3,7 @@
 // Төлөөгүй / хоцорсон (1 хоног) / төлсөн хяналт, гараар «Төлсөн», өдрийн тооцоо дуусгах баталгаажуулалт
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Plus, Trash2, Pencil, CheckCircle2, ChevronDown, EyeOff, Image as ImageIcon, X, CalendarCheck, FileImage, Download, Share2, Bell, BellOff } from 'lucide-react'
+import { Plus, Trash2, Pencil, CheckCircle2, ChevronDown, EyeOff, Image as ImageIcon, X, CalendarCheck, FileImage, Download, Share2, Bell, BellOff, ClipboardList } from 'lucide-react'
 import { confirmAsync } from '@/app/components/ConfirmDialog'
 import { useEmcLive } from '@/app/emc/useLive'
 import PhotoPicker, { PHOTO_CSS } from '@/app/emc/PhotoPicker'
@@ -43,6 +43,7 @@ export default function EmcBills() {
   const [form, setForm] = useState(false)
   const [closeAsk, setCloseAsk] = useState(false)
   const [report, setReport] = useState(false)
+  const [summary, setSummary] = useState(false)
   const [notify, setNotify] = useState(false)
   const [photo, setPhoto] = useState<string | null>(null)
   const [busy, setBusy] = useState('')
@@ -95,6 +96,7 @@ export default function EmcBills() {
         <h1 className="section-title" style={{ margin: 0 }}>Тооцоо</h1>
         <span style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn-ghost" disabled={!data} onClick={() => setNotify(true)}><Bell size={16} /> Мэдэгдэл</button>
+          <button type="button" className="btn-ghost" onClick={() => setSummary(true)}><ClipboardList size={16} /> Нэгтгэл</button>
           <button type="button" className="btn-ghost" onClick={() => setReport(true)}><FileImage size={16} /> Тайлан</button>
           <button type="button" className="btn" onClick={() => setForm(true)}><Plus size={16} /> Тооцоо оруулах</button>
         </span>
@@ -197,6 +199,7 @@ export default function EmcBills() {
       {notify && data && <NotifyModal cargos={data.cargos} debts={Object.fromEntries(data.byCargo.map(r => [r.cargo.id, r]))} onClose={() => setNotify(false)} />}
 
       {report && <ReportModal cargos={data?.cargos ?? []} onClose={() => setReport(false)} />}
+      {summary && <SummaryModal onClose={() => setSummary(false)} />}
 
       {photo && (
         <div className="eb-modal dark" onClick={() => setPhoto(null)}>
@@ -254,6 +257,90 @@ function BillRow({ b, byPaid, open, onToggle, onPhoto, onPaid, onEdit, onRemove 
         </div>
       )}
     </article>
+  )
+}
+
+// Нэгтгэл: сонгосон өдрийг хүртэлх ачилтын тооцоо каргоор — нийт, төлсөн, үлдэгдэл; каргон дээр дарахад тооцоо бүрээр задарна
+type SumBill = { id: number; date: string; volumeM3: string | null; weightKg: string | null; amountMnt: number; note: string | null; paidAt: string | null; paidBy: string | null; status: Bill['status'] }
+type SumRow = { cargoId: number; cargo: Cargo; count: number; total: number; paid: number; unpaid: number; unpaidCount: number; overdue: number; first: string; last: string; bills: SumBill[] }
+type SumData = { to: string; totals: { count: number; total: number; paid: number; unpaid: number; unpaidCount: number; overdue: number; cargos: number; debtors: number }; rows: SumRow[] }
+const dot = (d: string) => d.slice(5).replace('-', '.')
+function SummaryModal({ onClose }: { onClose: () => void }) {
+  const [to, setTo] = useState(ubToday())
+  const [data, setData] = useState<SumData | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [onlyDebt, setOnlyDebt] = useState(false)
+  const [open, setOpen] = useState<Record<number, boolean>>({})
+  useEffect(() => {
+    let live = true
+    setData(null); setFailed(false)
+    fetch(`/api/emc/admin/bills/summary?to=${to}`).then(r => r.ok ? r.json() : Promise.reject(r)).then(d => { if (live) setData(d) }).catch(() => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [to])
+  const rows = (data?.rows ?? []).filter(r => !onlyDebt || r.unpaid > 0)
+  const allOpen = rows.length > 0 && rows.every(r => open[r.cargoId])
+  const t = data?.totals
+  return (
+    <div className="eb-modal" role="dialog" aria-modal="true" aria-label="Нэгтгэл">
+      <div className="card eb-report">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+          <b style={{ fontSize: '1.1rem' }}>Нэгтгэл</b>
+          <button type="button" className="btn-ghost btn-sm" onClick={onClose} aria-label="Хаах"><X size={16} /></button>
+        </div>
+        <div className="es-ctl">
+          <label>Хүртэл<input className="input" type="date" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></label>
+          <label className="es-chk"><input type="checkbox" checked={onlyDebt} onChange={e => setOnlyDebt(e.target.checked)} /> Зөвхөн үлдэгдэлтэй</label>
+          {rows.length > 0 && <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(allOpen ? {} : Object.fromEntries(rows.map(r => [r.cargoId, true])))}>{allOpen ? 'Бүгдийг хураах' : 'Бүгдийг задлах'}</button>}
+        </div>
+        <small className="es-note"><b>{to.replace(/-/g, '.')}</b>-ны өдрийг хүртэлх ачилтын тооцоо · төлсөн, үлдэгдэл нь өнөөдрийн байдлаар</small>
+        {failed ? <p className="empty">Ачаалж чадсангүй. Дахин оролдоно уу.</p> : !data || !t ? <p className="empty">Ачаалж байна…</p> : !t.count ? <p className="empty">Энэ өдрийг хүртэл тооцоо алга</p> : (
+          <>
+            <div className="es-tot">
+              <div><small>Нийт тооцоо</small><b>{mnt(t.total)}</b><span>{t.count} тооцоо · {t.cargos} карго</span></div>
+              <div><small>Төлсөн</small><b className="g">{mnt(t.paid)}</b><span>{t.count - t.unpaidCount} тооцоо</span></div>
+              <div className={t.unpaid ? 'debt' : ''}><small>Үлдэгдэл</small><b>{mnt(t.unpaid)}</b><span>{t.unpaidCount} тооцоо · {t.debtors} карго{t.overdue ? <i> · хоцорсон {mnt(t.overdue)}</i> : null}</span></div>
+            </div>
+            <div className="es-list">
+              <div className="es-hd"><span /><span>Карго</span><span>Тооцоо</span><span>Нийт</span><span>Төлсөн</span><span>Үлдэгдэл</span></div>
+              {!rows.length && <p className="empty">Үлдэгдэлтэй карго алга</p>}
+              {rows.map(r => {
+                const on = !!open[r.cargoId]
+                return (
+                  <section key={r.cargoId} className={`es-c${on ? ' on' : ''}`}>
+                    <button type="button" className="es-r" aria-expanded={on} onClick={() => setOpen(s => ({ ...s, [r.cargoId]: !on }))}>
+                      <ChevronDown size={16} className={on ? 'up' : ''} />
+                      <span className="n"><b>{r.cargo.name}</b>{r.cargo.group && <em>{r.cargo.group}</em>}<small className="m">{r.count} тооцоо · нийт {mnt(r.total)}{r.paid ? ` · төлсөн ${mnt(r.paid)}` : ''}</small></span>
+                      <span className="c">{r.count}</span>
+                      <span className="v">{mnt(r.total)}</span>
+                      <span className="v g">{r.paid ? mnt(r.paid) : '—'}</span>
+                      <b className={`u${r.unpaid ? '' : ' z'}${r.overdue ? ' bad' : ''}`}>{r.unpaid ? mnt(r.unpaid) : <><CheckCircle2 size={13} /> 0</>}</b>
+                    </button>
+                    {on && (
+                      <div className="es-bills">
+                        {r.bills.map(b => {
+                          const qty = [b.volumeM3 && `${Number(b.volumeM3)} м³`, b.weightKg && `${Number(b.weightKg)} кг`].filter(Boolean).join(' · ')
+                          return (
+                            <div key={b.id} className={`es-b s-${b.status}`}>
+                              <span className="d">{dot(b.date)}</span>
+                              <span className="q">{qty || '—'}{b.note && <i> · {b.note}</i>}</span>
+                              <b className="a">{mnt(b.amountMnt)}</b>
+                              <span className={`t s-${b.status}`}>{b.paidAt ? <><CheckCircle2 size={12} /> {b.paidBy === 'QPay' ? 'QPay' : 'Гараар'} {dot(ubDate(b.paidAt))}</> : STATUS[b.status]}</span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )
+              })}
+              {rows.length > 1 && (
+                <div className="es-r es-foot"><span /><span className="n"><b>Нийт</b><small className="m">{rows.reduce((s, r) => s + r.count, 0)} тооцоо · нийт {mnt(rows.reduce((s, r) => s + r.total, 0))}</small></span><span className="c">{rows.reduce((s, r) => s + r.count, 0)}</span><span className="v">{mnt(rows.reduce((s, r) => s + r.total, 0))}</span><span className="v g">{mnt(rows.reduce((s, r) => s + r.paid, 0))}</span><b className="u">{mnt(rows.reduce((s, r) => s + r.unpaid, 0))}</b></div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -515,4 +602,27 @@ const CSS = `
 .eb-missing{max-height:260px;overflow-y:auto;padding:.5rem .7rem;border-radius:10px;background:var(--surface2);font-size:.86rem}
 .eb-missing small{color:var(--muted);font-weight:700}.eb-missing p{margin:.15rem 0 .5rem}
 @media (max-width:640px){.eb-2{grid-template-columns:1fr 1fr}}
+.es-ctl{display:flex;align-items:flex-end;gap:.6rem;flex-wrap:wrap}.es-ctl>label:first-child{display:flex;flex-direction:column;gap:.2rem;font-size:.82rem;color:var(--muted)}.es-ctl .input{max-width:190px}
+.es-chk{display:inline-flex;align-items:center;gap:.4rem;font-size:.88rem;padding-bottom:.55rem;cursor:pointer}
+.es-note{color:var(--muted);font-size:.8rem;margin-top:-.2rem}.es-note b{color:var(--text)}
+.es-tot{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.es-tot div{display:flex;flex-direction:column;padding:.6rem .8rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.es-tot small{color:var(--muted);font-size:.76rem}.es-tot b{font-size:1.15rem;font-variant-numeric:tabular-nums}.es-tot b.g{color:var(--green)}.es-tot span{color:var(--muted);font-size:.74rem}.es-tot span i{font-style:normal;color:var(--danger);font-weight:700}
+.es-tot .debt{border-color:var(--accent)}.es-tot .debt b{color:var(--accent)}
+.es-list{max-height:58vh;overflow-y:auto;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.es-hd,.es-r{display:grid;grid-template-columns:18px minmax(0,1fr) 56px 110px 110px 120px;align-items:center;gap:.6rem;padding:.55rem .8rem}
+.es-hd{position:sticky;top:0;z-index:1;background:var(--surface2);color:var(--muted);font-size:.74rem;font-weight:700}.es-hd span:nth-child(n+3){text-align:right}
+.es-c{border-top:1px solid var(--border)}.es-c.on{background:var(--surface2)}
+.es-r{width:100%;border:0;background:none;color:var(--text);font:inherit;font-size:.88rem;text-align:left;cursor:pointer}
+.es-r svg{color:var(--muted);transition:transform .15s}.es-r svg.up{transform:rotate(180deg)}
+.es-r .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.es-r .n em{font-style:normal;font-size:.7rem;font-weight:700;color:var(--muted);margin-left:.4rem;padding:.05rem .4rem;border-radius:6px;background:var(--surface2);display:inline-block;white-space:nowrap}
+.es-r .m{display:none}.es-r .c,.es-r .v,.es-r .u{text-align:right;font-variant-numeric:tabular-nums}.es-r .c{color:var(--muted)}.es-r .v.g{color:var(--green)}
+.es-r .u{color:var(--accent)}.es-r .u.bad{color:var(--danger)}.es-r .u.z{display:inline-flex;align-items:center;justify-content:flex-end;gap:.2rem;color:var(--green);font-weight:600}
+.es-foot{position:sticky;bottom:0;border-top:2px solid var(--border);background:var(--surface2);cursor:default}
+.es-bills{display:flex;flex-direction:column;padding:0 .8rem .5rem 2.4rem}
+.es-b{display:grid;grid-template-columns:48px minmax(0,1fr) 110px 120px;align-items:center;gap:.6rem;padding:.35rem 0;border-top:1px dashed var(--border);font-size:.84rem}
+.es-b .d{color:var(--muted);font-variant-numeric:tabular-nums}.es-b .q{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}.es-b .q i{font-style:normal}
+.es-b .a{text-align:right;font-variant-numeric:tabular-nums}.es-b .t{display:inline-flex;align-items:center;justify-content:flex-end;gap:.2rem;font-size:.78rem;font-weight:700;white-space:nowrap}
+.es-b .t.s-paid{color:var(--green)}.es-b .t.s-overdue{color:var(--danger)}.es-b .t.s-unpaid{color:#975a16}
+@media (max-width:640px){.es-tot{grid-template-columns:1fr 1fr}.es-tot .debt{grid-column:1/-1}.es-hd{display:none}.es-r{grid-template-columns:18px minmax(0,1fr) auto}.es-r .c,.es-r .v{display:none}.es-r .n{white-space:normal}.es-r .m{display:block;color:var(--muted);font-size:.76rem;white-space:normal}.es-bills{padding-left:.8rem}.es-b{grid-template-columns:44px minmax(0,1fr) auto;row-gap:0}.es-b .t{grid-column:3;font-size:.72rem}.es-b .q{grid-column:2;grid-row:2}}
 `
